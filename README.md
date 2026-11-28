@@ -153,6 +153,26 @@ Remaining dashboard work:
 - Add role-based login and hide operations controls from read-only users.
 - Add a real-time refresh timer and automatic anomaly alerts.
 
+## New in Iteration 5
+
+Iteration 5 fixes dashboard navigation and hover readability.
+
+Newly added:
+
+- Every tooltip uses a fixed-position message rendered above the page content,
+  so it cannot disappear behind another table, card, or panel.
+- Tooltips stay inside the browser width and open above or below their label.
+- The left-side Overview, Store-day totals, Gift cards, and Reconciliation
+  controls are real buttons.
+- Each sidebar button scrolls to and highlights the matching dashboard section.
+- The browser URL hash tracks the selected section.
+
+What this solves:
+
+- Hover descriptions remain visible instead of being clipped or covered.
+- Users can move directly to store activity, gift-card review, or reconciliation.
+- The sidebar no longer looks clickable without responding.
+
 ## Remaining project work
 
 These items are still not complete enough for Level 2 or 3 delivery:

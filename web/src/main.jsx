@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 
 const css = `
 :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#172033;background:#eef3f8}
@@ -12,6 +13,7 @@ const css = `
 .top h1{margin:0;font-size:27px}.subtitle{margin-top:5px;color:#718096;font-size:13px}.status{display:flex;align-items:center;gap:8px;border:1px solid #d6e2ef;background:#fff;padding:9px 12px;border-radius:999px;font-size:13px;font-weight:700}
 .dot{width:8px;height:8px;border-radius:50%;background:#1fa875;box-shadow:0 0 0 4px #daf4e8}.dot.off{background:#c45b5b;box-shadow:0 0 0 4px #f7dddd}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.metric{background:#fff;border:1px solid #dde6f0;border-radius:14px;padding:17px 18px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
+.metric,.panel{scroll-margin-top:24px}
 .metric-top{display:flex;justify-content:space-between;color:#718096;font-size:12px;font-weight:800;text-transform:uppercase}.metric strong{display:block;margin:9px 0 5px;font-size:26px;letter-spacing:-.5px}.metric small{color:#8a98aa}
 .accent-green{border-top:3px solid #43b98f}.accent-blue{border-top:3px solid #4b7de4}.accent-orange{border-top:3px solid #dda64d}.accent-red{border-top:3px solid #d66b72}
 .grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.7fr);gap:16px}.panel{background:#fff;border:1px solid #dde6f0;border-radius:14px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
@@ -23,15 +25,57 @@ tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafcff}.store{
 .health-grid{padding:18px}.health-row{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #edf1f6}.health-row:last-child{border:0}.health-name{font-size:13px}.health-value{font-size:13px;font-weight:800}.good{color:#19825b}.warn{color:#9a6418}.muted{color:#8390a1}
 .hash-panel{padding:18px}.hash{margin-top:12px;background:#f5f7fb;border:1px solid #edf1f6;border-radius:9px;padding:12px;font-family:Consolas,monospace;font-size:11px;line-height:1.6;color:#526174;word-break:break-all}
 .bar-list{padding:16px 18px}.bar-row{margin:12px 0}.bar-label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:7px}.bar-track{height:8px;border-radius:999px;background:#edf2f7;overflow:hidden}.bar-fill{height:100%;border-radius:999px;background:#4b7de4}
-.tip{position:relative;cursor:help}.tip:after{content:attr(data-tip);position:absolute;z-index:20;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%) scale(.96);width:max-content;max-width:260px;background:#17233a;color:#fff;padding:8px 10px;border-radius:7px;font-size:11px;font-weight:600;line-height:1.35;text-transform:none;letter-spacing:normal;opacity:0;pointer-events:none;box-shadow:0 8px 22px rgba(20,35,60,.22);transition:.12s}
-.tip:hover:after,.tip:focus:after{opacity:1;transform:translateX(-50%) scale(1)}.tip.right:after{left:0;transform:scale(.96)}.tip.right:hover:after{transform:scale(1)}
+.tooltip-anchor{position:relative;display:inline-flex;cursor:help}.tooltip-float{position:fixed;z-index:99999;width:max-content;max-width:min(280px,calc(100vw - 24px));background:#17233a;color:#fff;padding:9px 11px;border-radius:7px;font-size:11px;font-weight:600;line-height:1.4;text-transform:none;letter-spacing:normal;box-shadow:0 10px 28px rgba(20,35,60,.32);pointer-events:none}
+.nav-item{border:0;width:100%;text-align:left;background:transparent;cursor:pointer}
+.nav-item:hover{background:rgba(255,255,255,.07);color:#fff}.nav-item:focus-visible{outline:2px solid #43c4a0;outline-offset:2px}
 .icon{font-size:15px}.date{color:#66758a}.zero{color:#a5afbb}
 @media(max-width:1100px){.metrics{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
 @media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}.main{padding:20px 14px}.metrics{grid-template-columns:1fr 1fr}.top h1{font-size:22px}}
 `;
 
-function Tip({ text, children, className = "" }) {
-  return <span tabIndex="0" className={`tip ${className}`} data-tip={text}>{children}</span>;
+function Tip({ text, children }) {
+  const [tooltip, setTooltip] = useState(null);
+
+  function show(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = 280;
+    const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
+    const above = rect.top > 90;
+    setTooltip({
+      left,
+      top: above ? rect.top - 8 : rect.bottom + 8,
+      transform: above ? "translateY(-100%)" : "none"
+    });
+  }
+
+  function hide() {
+    setTooltip(null);
+  }
+
+  return (
+    <>
+      <span
+        tabIndex="0"
+        className="tooltip-anchor"
+        onMouseEnter={show}
+        onMouseLeave={hide}
+        onFocus={show}
+        onBlur={hide}
+      >
+        {children}
+      </span>
+      {tooltip && createPortal(
+        <div
+          role="tooltip"
+          className="tooltip-float"
+          style={{ left: tooltip.left, top: tooltip.top, transform: tooltip.transform }}
+        >
+          {text}
+        </div>,
+        document.body
+      )}
+    </>
+  );
 }
 
 function moneyMinor(value) {
@@ -46,6 +90,16 @@ function App() {
   const [health, setHealth] = useState(false);
   const [loading, setLoading] = useState(false);
   const [lastUpdated, setLastUpdated] = useState("Not updated yet");
+  const [activeSection, setActiveSection] = useState("overview");
+
+  function navigate(sectionId) {
+    setActiveSection(sectionId);
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      history.replaceState(null, "", `#${sectionId}`);
+    }
+  }
 
   async function reload() {
     setLoading(true);
@@ -90,13 +144,13 @@ function App() {
         <aside className="sidebar">
           <div className="logo"><span className="logo-mark">L</span> Aptos Ledger</div>
           <div className="side-label">Workspace</div>
-          <div className="nav-item active">● Overview</div>
-          <div className="nav-item">▦ Store-day totals</div>
-          <div className="nav-item">◇ Gift cards</div>
-          <div className="nav-item">↻ Reconciliation</div>
+          <button className={`nav-item ${activeSection === "overview" ? "active" : ""}`} onClick={() => navigate("overview")}>● Overview</button>
+          <button className={`nav-item ${activeSection === "store-totals" ? "active" : ""}`} onClick={() => navigate("store-totals")}>▦ Store-day totals</button>
+          <button className={`nav-item ${activeSection === "gift-cards" ? "active" : ""}`} onClick={() => navigate("gift-cards")}>◇ Gift cards</button>
+          <button className={`nav-item ${activeSection === "reconciliation" ? "active" : ""}`} onClick={() => navigate("reconciliation")}>↻ Reconciliation</button>
         </aside>
 
-        <main className="main">
+        <main className="main" id="overview">
           <div className="top">
             <div><h1>Ledger overview</h1><div className="subtitle">Last updated {lastUpdated}</div></div>
             <div className="status"><span className={`dot ${health ? "" : "off"}`}></span>{health ? "System operational" : "System unavailable"}</div>
@@ -118,7 +172,7 @@ function App() {
               <strong>{moneyMinor(summary?.adjustments || 0)}</strong>
               <small>{summary?.adjustments ? "Posted to a later day" : "No late adjustments"}</small>
             </div>
-            <div className="metric accent-red">
+            <div className="metric accent-red" id="gift-cards">
               <div className="metric-top"><Tip text="Gift cards requiring reconciliation or overspend review.">Cards to review</Tip><span>◇</span></div>
               <strong>{summary?.flaggedGiftCards?.toLocaleString() || "0"}</strong>
               <small>{summary?.flaggedGiftCards ? "Action required" : "No cards flagged"}</small>
@@ -126,7 +180,7 @@ function App() {
           </div>
 
           <div className="grid">
-            <section className="panel">
+            <section className="panel" id="store-totals">
               <div className="panel-head">
                 <div><h2>Store-day activity</h2><div className="panel-caption">Sales and late corrections, grouped by store and business day</div></div>
                 <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing..." : "Refresh"}</button>
@@ -158,7 +212,7 @@ function App() {
               </div>
             </section>
 
-            <section className="panel">
+            <section className="panel" id="reconciliation">
               <div className="panel-head">
                 <div><h2>Ledger health</h2><div className="panel-caption">A plain-language system summary</div></div>
               </div>
