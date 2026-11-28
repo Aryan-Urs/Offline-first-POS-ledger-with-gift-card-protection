@@ -82,6 +82,111 @@ async function rebuildTotals(client) {
           add(returnEvent.storeId, returnEvent.originalDate, -returnEvent.amount);
         }
       }
+
+      async function applyEventProjection(client, event, acceptedPayload) {
+        const payload = acceptedPayload || {};
+        const originalDate = payload.businessDate ||
+          businessDate(event.occurredAt);
+        const closed = await client.query(`
+          SELECT closed FROM store_day_totals
+          WHERE store_id=$1 AND business_date=$2
+        `, [event.storeId, originalDate]);
+        let targetDate = originalDate;
+        let adjustment = false;
+        if (closed.rowCount && closed.rows[0].closed) {
+          const date = new Date(`${originalDate}T00:00:00Z`);
+          date.setUTCDate(date.getUTCDate() + 1);
+          targetDate = date.toISOString().slice(0, 10);
+          adjustment = true;
+        }
+
+        async function addTotal(amount) {
+          await client.query(`
+            INSERT INTO store_day_totals
+              (store_id,business_date,total_minor,adjustment_minor,closed)
+            VALUES ($1,$2,$3,$4,false)
+            ON CONFLICT (store_id,business_date) DO UPDATE SET
+              total_minor=store_day_totals.total_minor+EXCLUDED.total_minor,
+              adjustment_minor=store_day_totals.adjustment_minor+EXCLUDED.adjustment_minor
+          `, [event.storeId, targetDate,
+            adjustment ? 0 : amount,
+            adjustment ? amount : 0]);
+        }
+
+        if (event.type === "sale") {
+          const saleId = payload.saleId || event.eventId;
+          await client.query(`
+            INSERT INTO reference_states
+              (reference_id,store_id,business_date,event_type,amount_minor,voided)
+            VALUES ($1,$2,$3,'sale',$4,false)
+            ON CONFLICT (reference_id) DO NOTHING
+          `, [saleId, event.storeId, originalDate, Number(payload.amountMinor || 0)]);
+
+          const voidAction = await client.query(`
+            SELECT 1 FROM pending_actions
+            WHERE reference_type='void' AND reference_id=$1
+            LIMIT 1
+          `, [saleId]);
+          if (!voidAction.rowCount) {
+            await addTotal(Number(payload.amountMinor || 0));
+          }
+
+          const returnActions = await client.query(`
+            SELECT event_id,store_id,amount_minor,business_date
+            FROM pending_actions
+            WHERE reference_type='return' AND reference_id=$1
+          `, [saleId]);
+          for (const action of returnActions.rows) {
+            await client.query(`
+              INSERT INTO store_day_totals
+                (store_id,business_date,total_minor,adjustment_minor,closed)
+              VALUES ($1,$2,$3,0,false)
+              ON CONFLICT (store_id,business_date) DO UPDATE SET
+                total_minor=store_day_totals.total_minor+EXCLUDED.total_minor
+            `, [action.store_id, action.business_date, -action.amount_minor]);
+            await client.query("DELETE FROM pending_actions WHERE event_id=$1",
+              [action.event_id]);
+          }
+        } else if (event.type === "return") {
+          const saleId = payload.saleId;
+          const sale = await client.query(
+            "SELECT * FROM reference_states WHERE reference_id=$1",
+            [saleId]
+          );
+          if (!sale.rowCount) {
+            await client.query(`
+              INSERT INTO pending_actions
+                (event_id,reference_type,reference_id,store_id,business_date,amount_minor)
+              VALUES ($1,'return',$2,$3,$4,$5)
+              ON CONFLICT (event_id) DO NOTHING
+            `, [event.eventId, saleId, event.storeId, originalDate,
+              Number(payload.amountMinor || 0)]);
+          } else if (!sale.rows[0].voided) {
+            await addTotal(-Number(payload.amountMinor || 0));
+          }
+        } else if (event.type === "void") {
+          const saleId = payload.saleId;
+          const sale = await client.query(
+            "SELECT * FROM reference_states WHERE reference_id=$1",
+            [saleId]
+          );
+          if (!sale.rowCount) {
+            await client.query(`
+              INSERT INTO pending_actions
+                (event_id,reference_type,reference_id,store_id,business_date,amount_minor)
+              VALUES ($1,'void',$2,$3,$4,$5)
+              ON CONFLICT (event_id) DO NOTHING
+            `, [event.eventId, saleId, event.storeId, originalDate,
+              Number(payload.amountMinor || 0)]);
+          } else if (!sale.rows[0].voided) {
+            await client.query(
+              "UPDATE reference_states SET voided=true WHERE reference_id=$1",
+              [saleId]
+            );
+            await addTotal(-Number(sale.rows[0].amount_minor));
+          }
+        }
+      }
       pending.delete(pendingKey(saleId));
     } else if (row.event_type === "return") {
       const sale = sales.get(payload.saleId);
@@ -577,6 +682,12 @@ app.post("/events/batch", async (req, res) => {
       if (!inserted.rowCount) duplicates += 1;
       else {
         accepted += 1;
+        await applyEventProjection(client, {
+          eventId: event.eventId,
+          storeId: event.storeId,
+          occurredAt: event.occurredAt,
+          type: event.type
+        }, event.payload || {});
         if (event.type === "loyalty_earn" || event.type === "loyalty_burn") {
           const accountId = event.payload.accountId;
           const points = Number(event.payload.pointsMinor || event.payload.amountMinor || 0);
@@ -610,7 +721,6 @@ app.post("/events/batch", async (req, res) => {
         }
       }
     }
-    await rebuildTotals(client);
     await client.query("COMMIT");
     res.status(202).json({ accepted, duplicates });
   } catch (error) {

@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS pending_references (
   PRIMARY KEY (reference_type, reference_id)
 );
 
+CREATE TABLE IF NOT EXISTS pending_actions (
+  event_id text PRIMARY KEY,
+  reference_type text NOT NULL,
+  reference_id text NOT NULL,
+  store_id text NOT NULL,
+  business_date date NOT NULL,
+  amount_minor bigint NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS store_day_totals (
   store_id text NOT NULL,
   business_date date NOT NULL,

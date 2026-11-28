@@ -4,11 +4,11 @@ import { createPortal } from "react-dom";
 
 const css = `
 :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#172033;background:#eef3f8}
-*{box-sizing:border-box}body{margin:0}.app{min-height:100vh;display:grid;grid-template-columns:238px 1fr}
-.sidebar{background:linear-gradient(180deg,#142c4c,#0d2038);color:#fff;padding:30px 20px}
-.logo{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}.logo-mark{width:36px;height:36px;border-radius:10px;background:#43c4a0;display:grid;place-items:center}
-.side-label{margin:34px 10px 10px;color:#8fa7c3;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px}
-.nav-item{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:4px 0;border-radius:9px;color:#c2d0e1;font-size:14px}.nav-item.active{background:rgba(255,255,255,.11);color:#fff}
+*{box-sizing:border-box}body{margin:0}.app{min-height:100vh}
+.sidebar{position:sticky;top:0;z-index:100;height:72px;background:linear-gradient(90deg,#142c4c,#0d2038);color:#fff;padding:12px 22px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(13,32,56,.16)}
+.logo{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800;margin-right:20px}.logo-mark{width:36px;height:36px;border-radius:10px;background:#43c4a0;display:grid;place-items:center}
+.side-label{color:#8fa7c3;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;margin:0 8px}
+.nav-item{display:flex;align-items:center;gap:7px;padding:10px 12px;margin:0;border-radius:9px;color:#c2d0e1;font-size:13px}.nav-item.active{background:rgba(255,255,255,.11);color:#fff}
 .main{padding:28px 36px 44px;overflow:hidden}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
 .top h1{margin:0;font-size:27px}.subtitle{margin-top:5px;color:#718096;font-size:13px}.status{display:flex;align-items:center;gap:8px;border:1px solid #d6e2ef;background:#fff;padding:9px 12px;border-radius:999px;font-size:13px;font-weight:700}
 .dot{width:8px;height:8px;border-radius:50%;background:#1fa875;box-shadow:0 0 0 4px #daf4e8}.dot.off{background:#c45b5b;box-shadow:0 0 0 4px #f7dddd}
@@ -30,7 +30,9 @@ tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafcff}.store{
 .nav-item:hover{background:rgba(255,255,255,.07);color:#fff}.nav-item:focus-visible{outline:2px solid #43c4a0;outline-offset:2px}
 .icon{font-size:15px}.date{color:#66758a}.zero{color:#a5afbb}
 @media(max-width:1100px){.metrics{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
-@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}.main{padding:20px 14px}.metrics{grid-template-columns:1fr 1fr}.top h1{font-size:22px}}
+.explanation{margin-bottom:16px;padding:15px 18px;background:linear-gradient(90deg,#eaf2ff,#f8fbff);border:1px solid #d9e5f7;border-radius:12px;color:#4e6078;font-size:13px;line-height:1.55}
+.explanation strong{color:#1d3554}.scale-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.scale-chip{background:#fff;border:1px solid #dde6f0;border-radius:10px;padding:12px}.scale-chip strong{display:block;font-size:13px}.scale-chip span{display:block;margin-top:4px;color:#7f8da0;font-size:12px}
+@media(max-width:900px){.sidebar{overflow-x:auto}.logo{margin-right:6px}.side-label{display:none}.nav-item{white-space:nowrap}.scale-row{grid-template-columns:1fr}.main{padding:20px 14px}.metrics{grid-template-columns:1fr 1fr}.top h1{font-size:22px}}
 `;
 
 function Tip({ text, children }) {
@@ -192,6 +194,18 @@ function App() {
               <button className="secondary" onClick={loadDemoData} disabled={loading}>{loading ? "Loading..." : "Load demo data"}</button>
               <div className="status"><span className={`dot ${health ? "" : "off"}`}></span>{health ? "System operational" : "System unavailable"}</div>
             </div>
+          </div>
+
+          <div className="explanation">
+            <strong>What this page means:</strong> it shows a saved record of store sales and corrections.
+            Money is counted in cents, repeats are ignored, and late sales do not rewrite a day that has already closed.
+            Use the workspace buttons below to jump without scrolling back to the top.
+          </div>
+
+          <div className="scale-row">
+            <div className="scale-chip"><strong>Scale result</strong><span>100,000 event test: no failed uploads</span></div>
+            <div className="scale-chip"><strong>Measured bottleneck</strong><span>Full rebuild grows with all ledger events</span></div>
+            <div className="scale-chip"><strong>Safe limit today</strong><span>Demo scale; not yet proved at 300 stores × 2,400 terminals</span></div>
           </div>
 
           <div className="metrics">

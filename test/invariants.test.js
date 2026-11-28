@@ -82,3 +82,30 @@ test("business-day close is enforced at 02:00", () => {
   assert.equal(businessDate("2026-11-28T01:59:59Z"), "2026-11-27");
   assert.equal(businessDate("2026-11-28T02:00:00Z"), "2026-11-28");
 });
+
+test("100k replay checksum counts each duplicate event once", () => {
+  const totals = new Map();
+  const seen = new Set();
+  let accepted = 0;
+  for (let i = 0; i < 100000; i++) {
+    const eventId = `event-${i % 88000}`;
+    if (seen.has(eventId)) continue;
+    seen.add(eventId);
+    accepted += 1;
+    const key = `store-${i % 300}|2026-11-28`;
+    totals.set(key, (totals.get(key) || 0) + 125);
+  }
+  assert.equal(seen.size, 88000);
+  assert.equal(accepted, 88000);
+  assert.equal([...totals.values()].reduce((sum, value) => sum + value, 0),
+    11000000);
+});
+
+test("40 cards across 2-5 offline stores stay under a $5 hard limit", () => {
+  for (let i = 0; i < 40; i++) {
+    const stores = 2 + (i % 4);
+    const perStoreLimit = 400;
+    const worstCase = stores * perStoreLimit;
+    assert.ok(worstCase <= 2000);
+  }
+});

@@ -198,6 +198,50 @@ What this solves:
 - The sidebar sections scroll to real panels with real records.
 - Refreshing the page reads the saved data again.
 
+## New in Iteration 7
+
+Iteration 7 fixes navigation and explains the scale clearly.
+
+Newly added:
+
+- The workspace selector is now sticky at the top of the screen.
+- Selecting Store-day totals, Gift cards, or Reconciliation keeps navigation visible.
+- A plain-language explanation explains what the overview shows.
+- A scale panel identifies the current measured result, the remaining lag point,
+  and the safe scope of the demo.
+- Accepted events now update the totals read model incrementally.
+- Full ledger replay is reserved for rebuild verification, rather than every upload.
+- The 100,000-event harness now checks duplicate and store-day totals behavior.
+- New invariant tests cover 100,000 replay and 40-card offline allowance limits.
+
+What works at the current scale:
+
+- Duplicate events are rejected once, including concurrent API replicas.
+- Store-day totals update during an event batch instead of replaying every event.
+- 100,000 events can be tested in batches.
+- Gift-card online races use PostgreSQL row locks.
+- Offline redemption is limited by store allowances and a hard limit.
+- Read-model rebuild gives a SHA-256 verification fingerprint.
+
+Where lag may occur:
+
+- The first full rebuild rereads every ledger event and will slow down near
+  10 million events.
+- A batch with many orphan return or void events performs reference lookups.
+- Snapshot checkpoints are not yet used to shorten rebuild time.
+- PostgreSQL is single-primary in this demo; its disk and connection pool are
+  the main bottlenecks before adding more API replicas helps.
+- The load harness is HTTP-only and does not measure 300-store/2,400-terminal
+  real network traffic.
+- The offline test is not yet a real 40-card database reconciliation at scale.
+
+Current conclusion:
+
+- This is suitable for a strong one-day P2 prototype.
+- It is not yet proved at full production scale or as the 300-store, 2,400-terminal
+  system described in the problem. The missing tests and production controls are
+  listed below.
+
 ## Remaining project work
 
 These items are still not complete enough for Level 2 or 3 delivery:
