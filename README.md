@@ -173,6 +173,29 @@ What this solves:
 - Users can move directly to store activity, gift-card review, or reconciliation.
 - The sidebar no longer looks clickable without responding.
 
+## New in Iteration 6
+
+Iteration 6 makes the dashboard useful with no externally uploaded events.
+
+Newly added:
+
+- A **Load demo data** button in the dashboard header.
+- A `POST /demo/load` API endpoint that creates real PostgreSQL ledger rows.
+- Demo store-day totals and sale events.
+- Three gift-card examples, including one card that requires review.
+- Three loyalty accounts, including one with a negative balance.
+- A populated Gift cards sidebar section.
+- A populated Loyalty reconciliation sidebar section.
+- Clear empty states until demo or real data is loaded.
+
+What this solves:
+
+- The dashboard no longer opens as an empty page full of zero values.
+- You can inspect store sales, gift-card rules, and loyalty balances immediately.
+- Demo data comes from PostgreSQL, not from fake values inside React.
+- The sidebar sections scroll to real panels with real records.
+- Refreshing the page reads the saved data again.
+
 ## Remaining project work
 
 These items are still not complete enough for Level 2 or 3 delivery:

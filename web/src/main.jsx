@@ -86,6 +86,8 @@ function moneyMinor(value) {
 function App() {
   const [totals, setTotals] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [giftCards, setGiftCards] = useState([]);
+  const [loyalty, setLoyalty] = useState([]);
   const [hash, setHash] = useState("");
   const [health, setHealth] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -94,7 +96,12 @@ function App() {
 
   function navigate(sectionId) {
     setActiveSection(sectionId);
-    const target = document.getElementById(sectionId);
+    const elementId = sectionId === "gift-cards"
+      ? "gift-cards-detail"
+      : sectionId === "reconciliation"
+        ? "reconciliation-detail"
+        : sectionId;
+    const target = document.getElementById(elementId);
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "start" });
       history.replaceState(null, "", `#${sectionId}`);
@@ -104,15 +111,28 @@ function App() {
   async function reload() {
     setLoading(true);
     try {
-      const [totalsResponse, healthResponse, dashboardResponse] = await Promise.all([
-        fetch("/totals"), fetch("/health"), fetch("/dashboard")
+      const [totalsResponse, healthResponse, dashboardResponse, giftCardsResponse, loyaltyResponse] = await Promise.all([
+        fetch("/totals"), fetch("/health"), fetch("/dashboard"), fetch("/gift-cards"), fetch("/loyalty")
       ]);
       setTotals(await totalsResponse.json());
       setHealth((await healthResponse.json()).ok === true);
       setSummary(await dashboardResponse.json());
+      setGiftCards(await giftCardsResponse.json());
+      setLoyalty(await loyaltyResponse.json());
       setLastUpdated(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     } finally {
       setLoading(false);
+    }
+
+    async function loadDemoData() {
+      setLoading(true);
+      try {
+        const response = await fetch("/demo/load", { method: "POST" });
+        if (!response.ok) throw new Error("Demo data could not be loaded");
+        await reload();
+      } finally {
+        setLoading(false);
+      }
     }
   }
 
@@ -153,7 +173,10 @@ function App() {
         <main className="main" id="overview">
           <div className="top">
             <div><h1>Ledger overview</h1><div className="subtitle">Last updated {lastUpdated}</div></div>
-            <div className="status"><span className={`dot ${health ? "" : "off"}`}></span>{health ? "System operational" : "System unavailable"}</div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <button className="secondary" onClick={loadDemoData} disabled={loading}>{loading ? "Loading..." : "Load demo data"}</button>
+              <div className="status"><span className={`dot ${health ? "" : "off"}`}></span>{health ? "System operational" : "System unavailable"}</div>
+            </div>
           </div>
 
           <div className="metrics">
@@ -228,6 +251,69 @@ function App() {
               </div>
             </section>
           </div>
+
+          <section className="panel" id="gift-cards-detail" style={{ marginTop: 16 }}>
+            <div className="panel-head">
+              <div><h2>Gift cards</h2><div className="panel-caption">Balances and cards that need offline reconciliation review</div></div>
+              <span className="pill closed">{giftCards.length ? `${giftCards.length} cards loaded` : "No cards loaded"}</span>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Card</th>
+                    <th>Available balance</th>
+                    <th>Offline rule</th>
+                    <th>Offline limit</th>
+                    <th>Review status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {giftCards.map((card) => (
+                    <tr key={card.card_id}>
+                      <td className="store">{card.card_id}</td>
+                      <td className="money">{moneyMinor(card.balance_minor)}</td>
+                      <td>{card.offline_mode}</td>
+                      <td>{moneyMinor(card.per_card_limit_minor || 0)}</td>
+                      <td><span className={`pill ${card.flagged ? "open" : "closed"}`}>{card.flagged ? "Review required" : "No issue"}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {giftCards.length === 0 && <div className="empty"><strong>No gift cards loaded</strong><br />Use “Load demo data” to populate gift-card examples.</div>}
+            </div>
+          </section>
+
+          <section className="panel" id="reconciliation-detail" style={{ marginTop: 16 }}>
+            <div className="panel-head">
+              <div><h2>Loyalty reconciliation</h2><div className="panel-caption">Offline earn and burn totals, merged as convergent balances</div></div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Earned points</th>
+                    <th>Burned points</th>
+                    <th>Current balance</th>
+                    <th>Negative policy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loyalty.map((account) => (
+                    <tr key={account.account_id}>
+                      <td className="store">{account.account_id}</td>
+                      <td>{Number(account.earn_minor).toLocaleString()}</td>
+                      <td>{Number(account.burn_minor).toLocaleString()}</td>
+                      <td className="money">{Number(account.balance_minor).toLocaleString()}</td>
+                      <td><span className={`pill ${Number(account.balance_minor) < 0 ? "open" : "closed"}`}>{Number(account.balance_minor) < 0 ? "Negative balance allowed" : "No debt"}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {loyalty.length === 0 && <div className="empty"><strong>No loyalty accounts loaded</strong><br />Use “Load demo data” to populate loyalty examples.</div>}
+            </div>
+          </section>
 
           {visibleTotals.length > 0 && (
             <section className="panel" style={{ marginTop: 16 }}>

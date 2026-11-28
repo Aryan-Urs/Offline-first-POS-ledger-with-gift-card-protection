@@ -174,6 +174,136 @@ app.get("/dashboard", async (_req, res) => {
   });
 });
 
+app.get("/gift-cards", async (_req, res) => {
+  const result = await pool.query(`
+    SELECT card_id,balance_minor,offline_mode,per_card_limit_minor,
+           hard_overspend_limit_minor,flagged,version
+    FROM gift_cards
+    ORDER BY card_id
+  `);
+  res.json(result.rows);
+});
+
+app.get("/loyalty", async (_req, res) => {
+  const result = await pool.query(`
+    SELECT account_id,earn_minor,burn_minor,
+           (earn_minor-burn_minor) AS balance_minor,
+           last_negative_policy
+    FROM loyalty_accounts
+    ORDER BY account_id
+  `);
+  res.json(result.rows);
+});
+
+app.post("/demo/load", async (_req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const sample = [
+      ["store-12", "2026-11-27", 42850, 450, true],
+      ["store-12", "2026-11-28", 55120, 0, false],
+      ["store-18", "2026-11-27", 37200, 0, true],
+      ["store-18", "2026-11-28", 48990, 1250, false],
+      ["store-43", "2026-11-28", 62640, 0, false],
+      ["store-86", "2026-11-28", 29410, -900, false]
+    ];
+
+    for (const [storeId, date, sales, adjustment, closed] of sample) {
+      await client.query(`
+        INSERT INTO store_day_totals
+          (store_id,business_date,total_minor,adjustment_minor,closed)
+        VALUES ($1,$2,$3,$4,$5)
+        ON CONFLICT (store_id,business_date) DO UPDATE SET
+          total_minor=EXCLUDED.total_minor,
+          adjustment_minor=EXCLUDED.adjustment_minor,
+          closed=EXCLUDED.closed
+      `, [storeId, date, sales, adjustment, closed]);
+    }
+
+    const events = [
+      ["demo-sale-101", "terminal-101", "store-12", "sale", "2026-11-27T14:10:00Z", 101, "sale-s-101", 12500],
+      ["demo-sale-102", "terminal-102", "store-12", "sale", "2026-11-28T11:20:00Z", 102, "sale-s-102", 9800],
+      ["demo-sale-103", "terminal-103", "store-18", "sale", "2026-11-27T16:30:00Z", 103, "sale-s-103", 7400],
+      ["demo-sale-104", "terminal-104", "store-43", "sale", "2026-11-28T15:45:00Z", 104, "sale-s-104", 18650],
+      ["demo-sale-105", "terminal-105", "store-86", "sale", "2026-11-28T18:05:00Z", 105, "sale-s-105", 11200]
+    ];
+    for (const [eventId, terminalId, storeId, type, occurredAt, sequence, saleId, amountMinor] of events) {
+      await client.query(`
+        INSERT INTO ledger_events
+          (event_id,terminal_id,store_id,event_type,occurred_at,
+           terminal_sequence,payload,payload_hash,signature,processed_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
+        ON CONFLICT (event_id) DO NOTHING
+      `, [eventId, terminalId, storeId, type, occurredAt, sequence,
+        { saleId, amountMinor, businessDate: occurredAt.slice(0, 10)},
+        crypto.createHash("sha256").update(JSON.stringify({ saleId, amountMinor })).digest("hex"),
+        hmacState(secret, { eventId, saleId, amountMinor })]);
+    }
+
+    const cards = [
+      ["GC-DEMO-001", 3000, "lease", 500, 500, false],
+      ["GC-DEMO-002", 750, "per-card", 250, 250, true],
+      ["GC-DEMO-003", 5000, "mixed", 1000, 1000, false]
+    ];
+    for (const [cardId, balance, mode, perCardLimit, hardLimit, flagged] of cards) {
+      const hash = createCardStateHash(secret, cardId, balance, 0);
+      await client.query(`
+        INSERT INTO gift_cards
+          (card_id,balance_minor,version,balance_hash,offline_mode,
+           per_card_limit_minor,hard_overspend_limit_minor,flagged)
+        VALUES ($1,$2,0,$3,$4,$5,$6,$7)
+        ON CONFLICT (card_id) DO UPDATE SET
+          balance_minor=EXCLUDED.balance_minor,
+          balance_hash=EXCLUDED.balance_hash,
+          offline_mode=EXCLUDED.offline_mode,
+          per_card_limit_minor=EXCLUDED.per_card_limit_minor,
+          hard_overspend_limit_minor=EXCLUDED.hard_overspend_limit_minor,
+          flagged=EXCLUDED.flagged
+      `, [cardId, balance, hash, mode, perCardLimit, hardLimit, flagged]);
+    }
+
+    await client.query(`
+      INSERT INTO offline_allowances
+        (allowance_id,card_id,store_id,assigned_minor,used_minor,expires_at)
+      VALUES
+        ('allow-001','GC-DEMO-001','store-12',500,500,now()+interval '6 hours'),
+        ('allow-002','GC-DEMO-001','store-18',500,300,now()+interval '6 hours'),
+        ('allow-003','GC-DEMO-002','store-43',250,250,now()+interval '6 hours')
+      ON CONFLICT (allowance_id) DO UPDATE SET
+        used_minor=EXCLUDED.used_minor
+    `);
+
+    await client.query(`
+      INSERT INTO loyalty_accounts
+        (account_id,earn_minor,burn_minor,last_negative_policy)
+      VALUES
+        ('LOYALTY-1001',5200,3000,'allow_negative'),
+        ('LOYALTY-1002',1800,2100,'allow_negative'),
+        ('LOYALTY-1003',9000,4000,'allow_negative')
+      ON CONFLICT (account_id) DO UPDATE SET
+        earn_minor=EXCLUDED.earn_minor,
+        burn_minor=EXCLUDED.burn_minor,
+        last_negative_policy=EXCLUDED.last_negative_policy
+    `);
+
+    await rebuildTotals(client);
+    await client.query("COMMIT");
+    res.status(201).json({
+      loaded: true,
+      storeDays: sample.length,
+      events: events.length,
+      giftCards: cards.length,
+      loyaltyAccounts: 3
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
 app.post("/gift-cards", async (req, res) => {
   const { cardId, balanceMinor, offlineMode = "lease",
     perCardLimitMinor = 0, hardOverspendLimitMinor = 0 } = req.body;
