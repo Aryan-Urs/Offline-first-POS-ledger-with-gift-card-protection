@@ -1,0 +1,21 @@
+name: POS Ledger CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: docker compose config
+      - run: docker compose build
+      - run: docker compose up -d db api api-r2
+      - run: npm run harness:integration
+      - run: npm run harness:load

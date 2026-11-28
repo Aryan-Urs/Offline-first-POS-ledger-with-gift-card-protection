@@ -1,0 +1,14 @@
+node_modules/
+web/node_modules/
+dist/
+web/dist/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.zip
+coverage/
+.nyc_output/
+*.log

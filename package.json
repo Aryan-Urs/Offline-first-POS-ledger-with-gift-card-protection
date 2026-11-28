@@ -1,0 +1,16 @@
+{
+  "name": "offline-pos-ledger",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js",
+    "harness:integration": "node harness/integration.js",
+    "harness:load": "node harness/load.js",
+    "lint": "node --check src/*.js test/*.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "pg": "^8.16.3"
+  }
+}
