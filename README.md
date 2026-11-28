@@ -132,6 +132,3 @@ the gateway database or device clock is tampered with.
 - `docker-compose.yml` and Dockerfiles for a one-command local deployment.
 - This README with run instructions, evidence, limitations, and next steps.
 
-Before the panel, be ready to explain the offline spending trade-off: a central
-service can enforce one exact balance online, but disconnected stores need
-separate capped allowances because they cannot coordinate in real time.
