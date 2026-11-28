@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS reference_states (
   business_date date NOT NULL,
   event_type text NOT NULL,
   amount_minor bigint NOT NULL,
-  voided boolean NOT NULL DEFAULT false
+  voided boolean NOT NULL DEFAULT false,
+  returned_minor bigint NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS loyalty_accounts (
@@ -82,6 +83,7 @@ CREATE TABLE IF NOT EXISTS offline_allowances (
 CREATE TABLE IF NOT EXISTS gift_card_redemptions (
   event_id text PRIMARY KEY,
   card_id text NOT NULL REFERENCES gift_cards(card_id),
+  allowance_id text REFERENCES offline_allowances(allowance_id),
   store_id text NOT NULL,
   terminal_id text NOT NULL,
   amount_minor bigint NOT NULL,
@@ -104,3 +106,5 @@ CREATE INDEX IF NOT EXISTS ledger_events_type
   ON ledger_events(event_type);
 CREATE INDEX IF NOT EXISTS gift_card_redemptions_card
   ON gift_card_redemptions(card_id, settled);
+CREATE INDEX IF NOT EXISTS offline_allowances_card_expiry
+  ON offline_allowances(card_id, expires_at) WHERE revoked=false;

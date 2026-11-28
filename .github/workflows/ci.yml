@@ -14,8 +14,15 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
+      - run: npm run lint
       - run: docker compose config
       - run: docker compose build
-      - run: docker compose up -d db api api-r2
+      - run: docker compose up -d db api api-r2 web
       - run: npm run harness:integration
+        env:
+          API_URL: http://localhost:8080
+          DATABASE_URL: postgres://pos:pos@localhost:5432/pos
+          VERIFY_DROP_REBUILD: "true"
       - run: npm run harness:load
+        env:
+          API_URL: http://localhost:8080

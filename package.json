@@ -7,8 +7,8 @@
     "test": "node --test test/*.test.js",
     "harness:integration": "node harness/integration.js",
     "harness:load": "node harness/load.js",
-    "test:scale": "node --test test/*.test.js && node harness/load.js",
-    "lint": "node --check src/*.js test/*.js"
+    "test:scale": "npm test && npm run lint && npm run harness:integration && npm run harness:load",
+    "lint": "node --check src/core.js && node --check src/server.js && node --check harness/integration.js && node --check harness/load.js && node --check test/core.test.js && node --check test/invariants.test.js"
   },
   "dependencies": {
     "express": "^5.1.0",

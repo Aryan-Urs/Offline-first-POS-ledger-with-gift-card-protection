@@ -9,7 +9,7 @@ const css = `
 .logo{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800;margin-right:20px}.logo-mark{width:36px;height:36px;border-radius:10px;background:#43c4a0;display:grid;place-items:center}
 .side-label{color:#8fa7c3;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;margin:0 8px}
 .nav-item{display:flex;align-items:center;gap:7px;padding:10px 12px;margin:0;border-radius:9px;color:#c2d0e1;font-size:13px}.nav-item.active{background:rgba(255,255,255,.11);color:#fff}
-.main{padding:28px 36px 44px;overflow:hidden}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.main{padding:28px 36px 44px;overflow:visible}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
 .top h1{margin:0;font-size:27px}.subtitle{margin-top:5px;color:#718096;font-size:13px}.status{display:flex;align-items:center;gap:8px;border:1px solid #d6e2ef;background:#fff;padding:9px 12px;border-radius:999px;font-size:13px;font-weight:700}
 .dot{width:8px;height:8px;border-radius:50%;background:#1fa875;box-shadow:0 0 0 4px #daf4e8}.dot.off{background:#c45b5b;box-shadow:0 0 0 4px #f7dddd}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.metric{background:#fff;border:1px solid #dde6f0;border-radius:14px;padding:17px 18px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
@@ -18,8 +18,10 @@ const css = `
 .accent-green{border-top:3px solid #43b98f}.accent-blue{border-top:3px solid #4b7de4}.accent-orange{border-top:3px solid #dda64d}.accent-red{border-top:3px solid #d66b72}
 .grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.7fr);gap:16px}.panel{background:#fff;border:1px solid #dde6f0;border-radius:14px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
 .panel-head{min-height:66px;padding:15px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #edf1f6}.panel h2{font-size:15px;margin:0}.panel-caption{font-size:12px;color:#8795a8;margin-top:4px}
+.store-day-head{position:sticky;top:72px;z-index:10;background:#fff;border-radius:14px 14px 0 0}
 button{border:0;border-radius:8px;padding:9px 12px;background:#205bba;color:#fff;font-weight:750;cursor:pointer}button.secondary{background:#edf3fb;color:#205bba}button:disabled{opacity:.55}
-.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}th{height:44px;text-align:left;color:#7a8798;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 16px;border-bottom:1px solid #edf1f6}td{height:58px;padding:0 16px;border-bottom:1px solid #f0f3f7;font-size:13px}
+.table-wrap{overflow-x:auto}.store-day-scroll{max-height:430px;overflow:auto}.store-day-scroll th{position:sticky;top:0;z-index:2;background:#fff}
+table{width:100%;border-collapse:collapse}th{height:44px;text-align:left;color:#7a8798;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 16px;border-bottom:1px solid #edf1f6}td{height:58px;padding:0 16px;border-bottom:1px solid #f0f3f7;font-size:13px}
 tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafcff}.store{font-weight:800}.money{font-variant-numeric:tabular-nums;font-weight:750}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:999px;font-size:12px;font-weight:750}.pill.closed{background:#e1f4ec;color:#187150}.pill.open{background:#fff2d8;color:#9a6418}.empty{padding:38px 20px;text-align:center;color:#7f8da0}
 .health-grid{padding:18px}.health-row{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #edf1f6}.health-row:last-child{border:0}.health-name{font-size:13px}.health-value{font-size:13px;font-weight:800}.good{color:#19825b}.warn{color:#9a6418}.muted{color:#8390a1}
@@ -93,6 +95,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [lastUpdated, setLastUpdated] = useState("Not updated yet");
   const [activeSection, setActiveSection] = useState("overview");
+  const [storeTotalsExpanded, setStoreTotalsExpanded] = useState(true);
 
   function navigate(sectionId) {
     setActiveSection(sectionId);
@@ -221,11 +224,27 @@ function App() {
 
           <div className="grid">
             <section className="panel" id="store-totals">
-              <div className="panel-head">
-                <div><h2>Store-day activity</h2><div className="panel-caption">Sales and late corrections, grouped by store and business day</div></div>
-                <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing..." : "Refresh"}</button>
+              <div className="panel-head store-day-head">
+                <div><h2>Store-day activity</h2><div className="panel-caption">
+                  {visibleTotals.length.toLocaleString()} store-days · sales and late corrections
+                </div></div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    className="secondary"
+                    aria-expanded={storeTotalsExpanded}
+                    aria-controls="store-day-table"
+                    onClick={() => setStoreTotalsExpanded((expanded) => !expanded)}
+                  >
+                    {storeTotalsExpanded ? "Collapse rows" : "Show rows"}
+                  </button>
+                  <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing..." : "Refresh"}</button>
+                </div>
               </div>
-              <div className="table-wrap">
+              <div
+                className="table-wrap store-day-scroll"
+                id="store-day-table"
+                hidden={!storeTotalsExpanded}
+              >
                 <table>
                   <thead>
                     <tr>

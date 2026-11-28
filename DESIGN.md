@@ -1,42 +1,91 @@
-# P2 Design
+# P2 design
 
-## Hard core
+## Goal
 
-The system must process at-least-once uploads as exactly-one ledger effects. It does this with unique event IDs, unique database insertions, and transactionally rebuilt read models.
+Accept retries and out-of-order store events without counting money twice, keep
+closed business-day totals stable, and control gift-card risk across connected
+and disconnected stores.
 
 ## Components
 
-- React/HTML operations UI
-- Node/Express ingestion API
-- PostgreSQL event log and projections
-- Offline terminal buffers
-- Harness and invariant checker
+- React dashboard for store-day totals and gift-card/loyalty summaries.
+- Node/Express API for event ingestion, gift cards, day close, and rebuilding.
+- PostgreSQL as the event log, current gift-card state, and dashboard read model.
+- Docker Compose with one database and two API replicas.
+- API integration and load harnesses.
 
-## Data model
+## Source of truth and read models
 
-`ledger_events` is the append-only source of truth. `gift_card_redemptions` records unique redemption effects. `store_day_totals` is a rebuildable read model. `offline_allowances` records store-specific offline spending permission. `loyalty_accounts` stores a mergeable earn and burn pair.
+`ledger_events` is the event history. Event IDs are unique. Each accepted batch
+and its projection changes commit in one transaction. Repeating the same event
+with the same details is harmless; repeating an ID with different details is
+rejected.
 
-## Consistency
+`store_day_totals` is a rebuildable view. It is not the event history.
+`reference_states` tracks sale references and `pending_actions` holds returns
+and voids that arrive before their sale. A rebuild restores those tables from
+the event log. Business-day close is also recorded as a ledger event so a
+rebuild can restore the closed flag.
 
-Online gift-card updates use a PostgreSQL row lock and a server-signed balance hash. One successful transaction changes the version and balance; a stale balance hash is rejected. Offline redemption is constrained by a store allowance or per-card limit. On reconnect, duplicate event IDs are ignored and reconciliation records the actual overspend.
+## Event ordering
 
-## Ordering
+Arrival order and event time are different. Ingestion applies a return or void
+immediately if its sale is known; otherwise it stores the action and resolves it
+when the sale arrives. Returns cannot exceed the original sale amount. A void
+after partial returns reverses only the remaining sale value. Rebuild sorts by
+event time, terminal sequence, then event ID and uses the same pending-reference
+rule.
 
-Events keep terminal sequence and server receipt time. Totals rebuild in `(occurred_at, terminal_sequence, event_id)` order. A return or void without a sale is parked by reference and resolved when the sale arrives.
+## Business day
 
-## Day close
+The prototype assigns days using UTC with a 02:00 boundary. Closing a day and
+applying an event coordinate through a PostgreSQL transaction lock. If the
+event's day is closed, it becomes an adjustment on the next open day. Store
+time zones and daylight-saving rules remain production work.
 
-An event is assigned to a store business day with a 02:00 close. Late events matching a closed day are posted as adjustments to the next open day. Closed day totals are not rewritten.
+## Gift cards
 
-## Failure modes
+Connected redemption locks the card row, checks the current balance/version,
+and updates the balance within one transaction. Offline allowances are reserved
+against the card balance plus its configured hard limit. An allowance is
+store-bound, expires within six hours, and is signed with the local HMAC secret.
+Issuance and use are serialized against the card/allowance rows so two requests
+cannot exceed the same reservation.
 
-- Duplicate upload: ignored by event ID.
-- Database/API crash: the database transaction rolls back.
-- Orphan return or void: retained as pending.
-- Offline overspend: bounded by allowance, detected at reconciliation.
-- Invalid signed card state: rejected.
-- Read-model loss: rebuilt deterministically from the event log.
+Disconnected terminals cannot consult the shared database, so this code does
+not make offline redemption a fully independent terminal operation. A production
+terminal needs durable local storage and an asymmetric credential it can use to
+verify its allowance without exposing a shared server secret.
 
-## Deliberately left out
+## Loyalty and money
 
-The first version does not implement a public blockchain, Kafka, or RabbitMQ. It also does not implement real asymmetric terminal enrollment or a full React build. These are not needed for the event-sourcing correctness proof and would consume the one-day build budget.
+Loyalty earns and burns are separate additive counters. Their difference
+converges regardless of arrival order; this prototype allows a negative balance.
+Money is stored in integer minor units to avoid floating-point rounding.
+
+## Scale approach
+
+The current deployment has two API processes sharing one PostgreSQL primary.
+The load harness represents 300 stores and 2,400 terminals, sends exact duplicate
+and out-of-order event records, checks final totals, and measures concurrent
+totals reads. This is a local benchmark, not a 300-store deployment test.
+
+The rebuild currently replays the full event log. Snapshot rows are recorded but
+not used as replay checkpoints, so ten-million-event recovery has not been
+demonstrated. More API replicas cannot remove PostgreSQL's single-primary write
+limit.
+
+## Trust and tamper evidence
+
+Unique constraints, row locks, and checksums provide useful consistency checks.
+They do not prove legal non-repudiation: the local HMAC secret is shared,
+terminals are not authenticated, and no checkpoint is anchored outside the
+database. Production needs per-terminal asymmetric keys, authorization,
+independent audit retention, backup/restore, and key lifecycle controls.
+
+## Deliberately not included
+
+There is no public blockchain, Kafka, or RabbitMQ in this prototype. PostgreSQL
+transactions provide the ordering and atomicity needed for the current workload.
+A broker or distributed ledger should be added only if verified requirements
+justify its operational cost.

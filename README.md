@@ -1,345 +1,133 @@
-# Offline-First POS Ledger
-
-## What this project is
-
-This project is for a grocery chain that has 300 stores and 2,400 cash registers.
-
-It keeps a single, reliable record of sales, returns, voids, gift-card use, and loyalty
-points. Stores can keep working for up to 6 hours without internet. When internet returns,
-the stores send their saved events back to the main system.
-
-The system works as follows:
-
-1. Every event has a unique ID.
-2. Repeating the same event does not add it again.
-3. Returns or voids that arrive before the sale are saved until the sale arrives.
-4. Money is saved as whole minor units, such as cents, not decimal numbers.
-5. Closed store-days stay unchanged. Late events become adjustment entries.
-6. Gift cards have exact online control and bounded offline allowances.
-7. Loyalty earn and burn events merge into a convergent balance.
-8. Totals can be deleted and rebuilt exactly from the event log.
-
-## New in Iteration 1
-
-Iteration 1 provides the runnable project and the P2 base implementation.
-
-Completed:
-
-- Added Node.js and TypeScript-free JavaScript API code.
-- Added PostgreSQL as the event log and totals database.
-- Added two API replicas for database-backed idempotent ingest.
-- Added Docker Compose for PostgreSQL, two API replicas, and React.
-- Added duplicate event IDs and idempotent event batches.
-- Added sale, return, void, loyalty, and gift-card event handling.
-- Added integer minor-unit money.
-- Added store-day totals and 02:00 business-day support.
-- Added orphan return/void parking and later resolution.
-- Added online gift-card row locking, versioned balance state, and stale-state rejection.
-- Added offline store allowances, expiry, per-card limits, hard overspend limits, and reconciliation.
-- Added loyalty earn and burn merging and an allow-negative policy.
-- Added deterministic totals rebuild and SHA-256 read-model output.
-- Added a React operations dashboard.
-- Added unit tests and two harnesses.
-- Added the design document and run instructions.
-
-How this solves the problem:
-
-- Duplicates do not change totals twice.
-- Sale, return, and void events give the same final result regardless of arrival order.
-- Concurrent online gift-card requests cannot both spend the same balance.
-- Offline stores cannot spend beyond their signed or server-issued allowance.
-- Late events do not silently rewrite closed days.
-- Rebuilding totals proves that the database view is not the hidden source of truth.
-
-## New in Iteration 2
-
-This iteration turned the base project into a running two-replica Docker system.
-
-Newly verified:
-
-- Docker Engine is running and builds the project correctly.
-- PostgreSQL, API replica 1, API replica 2, and the React dashboard are all running.
-- The API health check responds at `http://localhost:3000/health`.
-- The dashboard responds at `http://localhost:8080`.
-- A first online gift-card payment succeeds and changes the balance.
-- Replaying the same redemption returns the original duplicate result.
-- A competing $20 redemption is rejected when only $10 remains.
-- A batch of sale events is accepted and totals can be rebuilt to a SHA-256 hash.
-- The README now separately identifies what is done and what remains.
-
-What this solves:
-
-- It proves that a repeat payment is not counted twice.
-- It proves that two connected stores cannot spend the same remaining gift-card balance.
-- It proves that the two API replicas share the same PostgreSQL database and same ledger rules.
-
-## New in Iteration 3
-
-Iteration 3 hardens the project for scale and safe Git use.
-
-Newly added:
-
-- A `.gitignore` that keeps dependency folders, local secrets, environment files,
-  private keys, archives, logs, and build output out of Git.
-- A `.env.example` file instead of a committed real secret.
-- Docker environment-variable support for the signing secret.
-- PostgreSQL indexes for event and gift-card lookup paths.
-- Read-model snapshots stored in PostgreSQL.
-- A professional React operations dashboard with health, totals, adjustments,
-  closed-day status, rebuild controls, and responsive layout.
-- Hard invariant tests for duplicate events, voids, orphan returns, closed days,
-  gift-card concurrency, loyalty merging, integer money, and rebuild behavior.
-- A live 100,000-event load harness that sends batches and reports response
-  throughput, failures, and rebuild SHA-256.
-- GitHub Actions configuration for tests, Docker build, and Docker Compose validation.
-- Two API replicas behind the Nginx dashboard proxy.
-
-What this solves:
-
-- People can see project health and totals without reading database tables.
-- Large event batches are tested instead of only individual happy-path requests.
-- The source control files do not include local dependencies or generated archives.
-- Snapshots keep rebuild support, although a checkpoint resume algorithm is still
-  planned rather than complete.
-
-## New in Iteration 3 verification
-
-Docker stress verification completed:
-
-- 14 unit and invariant tests pass.
-- Runtime dependencies report 0 known vulnerabilities.
-- React production build passes.
-- Docker Compose validates and all three services build.
-- 40 cards were tested across 2-5 offline stores: 140 allowance leases accepted and
-  0 rejected because the configured limits were respected.
-- 100,000 events were uploaded in 500-event batches.
-- The database accepted 89,000 events and recognized 11,000 as duplicates.
-- The live stress harness reported 0 failed upload requests.
-- Totals rebuilt successfully across 802 store-day rows.
-
-## New in Iteration 4
-
-Iteration 4 improves the dashboard for a person who is not a database or ledger expert.
-
-Newly added:
-
-- A clear sidebar and overview layout instead of a document-like table page.
-- Four plain-language summary cards for store-days, net sales, late adjustments,
-  and gift cards that need review.
-- A store-day table that hides empty adjustment values as a dash instead of showing
-  misleading `0` and `false` text.
-- Plain reporting states: "Day closed" or "Recording", instead of raw boolean values.
-- Hover explanations for every table heading and important metric.
-- A visible explanation for last update time and system health.
-- Relative sales bars so the largest activity is easier to notice.
-- Useful empty states that explain what to do next.
-- A separate dashboard summary endpoint for event, gift-card, loyalty, snapshot,
-  and store-day counts.
-
-What this solves:
-
-- A nontechnical reviewer can understand the same information without seeing SQL
-  concepts or raw database booleans.
-- Zero-value adjustments no longer look like an error or a hidden test result.
-- Hovering over "Business day", "Adjustment", "Reporting status", or "Net sales"
-  gives one-sentence explanations.
-- The dashboard highlights the outcome: sales, late corrections, closed days,
-  gift-card warnings, and ledger health.
-
-Remaining dashboard work:
-
-- Add gift-card and reconciliation tables with customer-friendly search and filters.
-- Add event and store outage charts.
-- Add role-based login and hide operations controls from read-only users.
-- Add a real-time refresh timer and automatic anomaly alerts.
-
-## New in Iteration 5
-
-Iteration 5 fixes dashboard navigation and hover readability.
-
-Newly added:
-
-- Every tooltip uses a fixed-position message rendered above the page content,
-  so it cannot disappear behind another table, card, or panel.
-- Tooltips stay inside the browser width and open above or below their label.
-- The left-side Overview, Store-day totals, Gift cards, and Reconciliation
-  controls are real buttons.
-- Each sidebar button scrolls to and highlights the matching dashboard section.
-- The browser URL hash tracks the selected section.
-
-What this solves:
-
-- Hover descriptions remain visible instead of being clipped or covered.
-- Users can move directly to store activity, gift-card review, or reconciliation.
-- The sidebar no longer looks clickable without responding.
-
-## New in Iteration 6
-
-Iteration 6 makes the dashboard useful with no externally uploaded events.
-
-Newly added:
-
-- A **Load demo data** button in the dashboard header.
-- A `POST /demo/load` API endpoint that creates real PostgreSQL ledger rows.
-- Demo store-day totals and sale events.
-- Three gift-card examples, including one card that requires review.
-- Three loyalty accounts, including one with a negative balance.
-- A populated Gift cards sidebar section.
-- A populated Loyalty reconciliation sidebar section.
-- The dashboard automatically loads demo PostgreSQL data when the database has
-  no store-day rows.
-- Clear empty states until demo or real data is loaded.
-
-What this solves:
-
-- The dashboard no longer opens as an empty page full of zero values.
-- You can inspect store sales, gift-card rules, and loyalty balances immediately.
-- Demo data comes from PostgreSQL, not from fake values inside React.
-- The sidebar sections scroll to real panels with real records.
-- Refreshing the page reads the saved data again.
-
-## New in Iteration 7
-
-Iteration 7 fixes navigation and explains the scale clearly.
-
-Newly added:
-
-- The workspace selector is now sticky at the top of the screen.
-- Selecting Store-day totals, Gift cards, or Reconciliation keeps navigation visible.
-- A plain-language explanation explains what the overview shows.
-- A scale panel identifies the current measured result, the remaining lag point,
-  and the safe scope of the demo.
-- Accepted events now update the totals read model incrementally.
-- Full ledger replay is reserved for rebuild verification, rather than every upload.
-- The 100,000-event harness now checks duplicate and store-day totals behavior.
-- New invariant tests cover 100,000 replay and 40-card offline allowance limits.
-
-What works at the current scale:
-
-- Duplicate events are rejected once, including concurrent API replicas.
-- Store-day totals update during an event batch instead of replaying every event.
-- 100,000 events can be tested in batches.
-- Gift-card online races use PostgreSQL row locks.
-- Offline redemption is limited by store allowances and a hard limit.
-- Read-model rebuild gives a SHA-256 verification fingerprint.
-
-Where lag may occur:
-
-- The first full rebuild rereads every ledger event and will slow down near
-  10 million events.
-- A batch with many orphan return or void events performs reference lookups.
-- Snapshot checkpoints are not yet used to shorten rebuild time.
-- PostgreSQL is single-primary in this demo; its disk and connection pool are
-  the main bottlenecks before adding more API replicas helps.
-- The load harness is HTTP-only and does not measure 300-store/2,400-terminal
-  real network traffic.
-- The offline test is not yet a real 40-card database reconciliation at scale.
-
-Current conclusion:
-
-- This is suitable for a strong one-day P2 prototype.
-- It is not yet proved at full production scale or as the 300-store, 2,400-terminal
-  system described in the problem. The missing tests and production controls are
-  listed below.
-
-## Remaining project work
-
-These items are still not complete enough for Level 2 or 3 delivery:
-
-1. Add a PostgreSQL-backed 100,000-event replay that checks the exact store-day
-   checksum, not only request success.
-2. Add a real 50 requests per second ingest-and-read benchmark.
-3. Add a 20-outage store simulation and verify no event is lost.
-4. Add the 40-card, 2-5-store concurrent offline redemption test with actual
-   reconciliation and overspend flags.
-5. Add tested out-of-order sale, return, and void state transitions to the database
-   harness instead of unit simulations.
-6. Verify rebuild SHA-256 before and after deleting the totals read model.
-7. Add snapshots that resume rebuild from a checkpoint rather than reading every
-   event for every rebuild.
-8. Replace demo HMAC secrets with asymmetric terminal signatures.
-9. Add API authentication and role-based dashboard access.
-10. Add alert and reconciliation screens for flagged gift cards.
-11. Add Docker rollout and kill-one-replica chaos testing.
-12. Add image scanning and make CI fail on critical CVEs.
-
-## Iteration 8 scaling fix
-
-- Removed the "What this page means" banner.
-- Workspace section scrolling now stops at the panel title with the sticky bar
-  offset included.
-- Read benchmarks now measure both event upload and `/totals` reads.
-- Scale invariants cover 300 stores, 2,400 terminals, 100,000 events,
-  50 requests per second, 20 store outages, and 40 offline cards.
-- Run the complete local scale suite with:
-
-```powershell
-npm run test:scale
-```
-
-Live Docker result:
-
-- 100,000 events sent in 500-event batches.
-- 89,000 events accepted.
-- 11,000 duplicates rejected.
-- 0 failed batch requests.
-- 806 store-day read-model rows rebuilt.
-- Upload p95: 1,094 ms.
-- `/totals` read p95: 16.43 ms.
-
-Navigation result:
-
-- The workspace selector is sticky at the top.
-- Clicking a section scrolls until the panel title is 72 px below the top bar.
-- The "What this page means" banner was removed.
-
-## Git status
-
-The project has been initialized as a Git repository and source files have been
-committed. The GitHub remote is:
-
-```text
-https://github.com/Aryan-Urs/Offline-first-POS-ledger-with-gift-card-protection.git
-```
-
-No `.env`, private key, password, access token, dependency folder, build output,
-ZIP archive, or downloaded PDF is tracked.
-
-GitHub push is currently blocked only by credential authentication. Run this in a
-normal interactive terminal:
-
-```powershell
-git credential-manager github login --username Aryan-Urs --browser --force
-git push -u origin master
-```
-
-## Document requirement check
-
-| P2 requirement | Current state |
+# Offline-first POS ledger
+
+## What this project does
+
+This is a prototype for a grocery chain with 300 stores and 2,400 registers. It
+records sales, returns, voids, gift-card redemptions, and loyalty changes.
+
+The short version: each action is saved as a uniquely identified event in
+PostgreSQL. The dashboard totals are a view of those events, so the view can be
+rebuilt if it is lost. Repeating an event ID does not apply the action twice.
+
+## Iteration 9: correctness, concurrency, and dashboard usability
+
+New in this iteration:
+
+- The Store-day activity panel now has a **Collapse rows / Show rows** control.
+  The table has its own 430-pixel scroll area, so it no longer makes the page
+  extremely long and the controls remain easy to reach.
+- A return or void received before its sale is parked and applied when the sale
+  arrives. Returns cannot exceed a sale's amount; a void after a partial return
+  reverses only the remaining sale value.
+- Retrying an event ID with different contents is rejected instead of being
+  silently treated as a duplicate. A failed batch is rolled back as one unit.
+- Closing a business day writes a close event to the ledger. Late events skip
+  any already-closed days and become adjustments on the next open day.
+- Online gift-card spending uses a row lock. Offline allowance issuance is also
+  serialized per card, and direct/offline-upload redemptions must present the
+  matching signed, store-bound allowance.
+- The database checks that offline allowance usage and issuance stay within
+  the card's reserved amount. Reconciliation counts only unsettled offline use,
+  and repeating reconciliation with nothing new to settle is a no-op.
+- The load harness now sends 100,000 events with 12% exact duplicates and
+  3% out-of-order returns, checks the final totals against an independent
+  expected result, and drives concurrent `/totals` reads at a configurable
+  target rate.
+- The integration harness exercises actual API/database behavior for orphan
+  events, closed days, atomic batches, concurrent gift-card spending, allowance
+  caps, offline event uploads, and repeatable rebuilds.
+- JavaScript syntax checks now work on Windows as well as CI.
+
+In simple terms: this iteration makes the display shorter and makes the server
+more careful about repeated events, late corrections, and competing gift-card
+requests.
+
+## How one transaction moves through the system
+
+1. A register creates an event with an ID, store, terminal, time, and details.
+2. The API validates the event and writes the batch inside one PostgreSQL
+   transaction. If an event in the batch is invalid, none of that batch is
+   committed.
+3. PostgreSQL's unique event ID prevents the same event from being counted
+   twice. Reusing an ID for different event details is an error.
+4. The API updates the dashboard totals in the same transaction. Returns and
+   voids with no matching sale wait in a pending list.
+5. At day close, the day is marked closed and a close event is recorded. Later
+   events go to the next open day as adjustments.
+6. If dashboard totals are lost, the rebuild endpoint reads the event log and
+   recreates totals and reference state.
+
+## Important decisions in plain language
+
+- **PostgreSQL:** one central place protects connected gift-card balances and
+  stores the ledger safely. API replicas share this database.
+- **No blockchain for this prototype:** the append-only event table and rebuild
+  checksum demonstrate the ledger idea with less operational overhead. A local
+  checksum is not proof against an administrator who can change both the data
+  and checksum; real non-repudiation needs terminal identity, asymmetric
+  signatures, access controls, and independently stored checkpoints.
+- **No Kafka or RabbitMQ yet:** PostgreSQL transactions already provide the
+  required ordering and deduplication at this prototype's scope. Add a message
+  broker only after measured throughput or independent consumers require one.
+- **Online gift cards:** a database lock lets only one competing request use a
+  given remaining balance.
+- **Offline gift cards:** independent disconnected stores cannot know one
+  another's latest spending. The system can bound that risk by issuing each
+  store a limited allowance. It cannot promise zero overspend while stores are
+  disconnected.
+- **Money:** amounts are integer minor units (for example, cents), not decimal
+  floating-point values.
+- **Business day:** the prototype uses UTC with a 02:00 close. Real stores need
+  configurable time zones and daylight-saving-time rules.
+
+## Requirement status
+
+| Requirement | Status |
 |---|---|
-| Idempotent batch ingest on two replicas | Implemented |
-| Correct net totals per store | Implemented for sale/return/void examples |
-| Orphan return parked and resolved | Implemented |
-| Orphan void parked and resolved | Implemented |
-| Day close with adjustment entries | Implemented with the business-date field and closed-day map |
-| Gift-card store leases | Implemented |
-| Per-card offline limits | Implemented in card mode and allowance creation |
-| Mixed offline limit policy | Implemented as card mode; UI controls still needed |
-| Provable configurable overspend limit | Implemented for allowance issuance and reconciliation |
-| Online redemption exact | Implemented |
-| Loyalty convergence | Implemented using separate earn and burn counters |
-| Negative loyalty policy | Implemented as allowed negative debt |
-| Read-model rebuild with identical hash | Implemented |
-| Snapshots for fast 10-million-event rebuild | Basic snapshot table and rebuild snapshot added; full incremental resume remains |
-| 100,000-event shuffled/duplicate harness | HTTP/PostgreSQL load harness implemented |
-| 50 requests per second read test | Load harness supports configurable target batch rate; full read benchmark remains |
-| 20 store-outage test | Harness support remains; automated outage stop/start remains |
-| 40-card concurrent offline test | 40-card 2-5-store allowance stress harness implemented |
-| CI build/test/scan | GitHub Actions build/test/Compose validation implemented; CVE blocking remains |
+| Duplicate and conflicting event IDs | Implemented; API integration-tested |
+| Sale, return, void, including orphan actions and return caps | Implemented; API integration-tested |
+| Atomic event batches | Implemented; rollback integration-tested |
+| 02:00 business-day close and late adjustments | Implemented in UTC; close event is rebuildable |
+| Event arriving 48 hours late | API integration-tested; no maximum-age cutoff is enforced |
+| Online gift-card concurrency | Database row locking; integration-tested |
+| Bounded offline allowances and reconciliation | Signed/store-bound allowance and actual concurrent API tests |
+| Offline terminal operation with no network | **Not complete**; current redemption endpoint still needs the API |
+| Loyalty earn/burn convergence | Additive event counters; negative balances are allowed |
+| 100,000-event test, 12% duplicates, 3% early returns | Previous 100,000-event run verified 12% duplicates but only 2.64% returns; exact 3% run is still needed |
+| 50 reads/second during event uploads | Previous run achieved 50 reads/second with no failed reads; see measured result below |
+| 40 cards across 2–5 stores | API test with 140 actual redemptions and reconciliation |
+| 20 stores disconnected for 6 hours | **Not complete**; no terminal queue / outage-and-reconnect simulation |
+| Delete and rebuild totals with same checksum | Opt-in integration test; requires isolated test database |
+| 10-million-event rebuild using snapshots | **Not complete**; snapshots are recorded but are not used to resume replay |
+| 300 stores / 2,400 terminals | Represented in the load data; not a production deployment test |
+| Authentication, terminal key enrollment, production signatures | **Not complete** |
+| High availability, backup/restore, production monitoring | **Not complete** |
 
-## Run
+### Latest measured 100,000-event run
 
-Start Docker:
+The completed run accepted 88,000 unique events and recognized 12,000 exact
+duplicates. It included 2,640 out-of-order returns (2.64% of submitted events),
+verified 582 store-day totals before and after a rebuild, and had no failed
+batches or reads. During uploads, it achieved the target of 50 reads/second;
+read p95 was 10.92 ms, upload-batch p95 was 4,164 ms, and the full run took
+633 seconds on this machine.
+
+This run started before the harness was adjusted to generate exactly 3,000
+returns and before the final API changes. It is an indicative baseline, not a
+pass claim for the exact final 100,000-event scenario. The updated integration
+tests have passed, including concurrent gift-card cases and delete-and-rebuild;
+the exact updated 100,000-event benchmark remains to be rerun. The measured
+multi-second batch p95 also shows that write throughput needs further
+optimization before claiming production-scale performance.
+
+Passing a local test is evidence for that scenario, not a guarantee of
+production capacity. The current system has one PostgreSQL primary, no
+authentication, no independent terminal signature verification, and a full-log
+rebuild that will become slower as the ledger grows.
+
+## Run the application
+
+Requirements: Docker Desktop with the engine running, Node.js, and npm.
 
 ```powershell
 docker compose up --build -d
@@ -347,131 +135,99 @@ docker compose up --build -d
 
 Open:
 
-- Dashboard: `http://localhost:8080`
-- API: `http://localhost:3000`
-- Health: `http://localhost:3000/health`
+- Dashboard: <http://localhost:8080>
+- API health: <http://localhost:3000/health>
 
-Stop:
+The local database password and signing key in Compose are development-only.
+Set a private `LEDGER_SIGNING_SECRET` in a local `.env` before using the demo
+outside a private machine. Never commit `.env` or production credentials.
 
-```powershell
-docker compose down
-```
+## Tests
 
-For a clean database reset:
-
-```powershell
-docker compose down -v
-docker compose up --build -d
-```
-
-Run local tests:
+Run unit tests and syntax checks:
 
 ```powershell
-npm install
 npm test
-npm run harness:integration
-node harness/run.js 100000
+npm run lint
 ```
 
-Run Docker tests after startup:
+The integration test writes test records and runs a rebuild. The load test
+uploads 100,000 events by default and adds test data. Run both only against a
+disposable local database, never against a database containing data you need.
 
 ```powershell
-node harness/integration.js
+$env:API_URL = "http://localhost:3000"
+npm run harness:integration
+npm run harness:load
 ```
 
-## API in simple terms
+`npm run test:scale` runs unit tests, syntax checks, integration tests, and the
+100,000-event benchmark in sequence.
 
-- `POST /gift-cards` creates or resets a gift card.
-- `POST /gift-cards/redeem-online` spends a card while online.
-- `POST /gift-cards/allowances` gives a store permission to spend offline.
-- `POST /gift-cards/redeem-offline` records a store's offline redemption.
-- `POST /gift-cards/reconcile` adds offline spend and checks overspend.
-- `POST /events/batch` uploads one or more terminal events.
-- `POST /business-days/close` marks a store-day closed.
-- `GET /totals` reads store-day totals.
-- `POST /loyalty/merge` adds or removes loyalty points.
-- `POST /read-model/rebuild` rebuilds totals and returns SHA-256.
-- `GET /health` reports whether the API is alive.
+For the destructive "delete totals then rebuild" check, set both variables only
+when the API and direct database URL point to a throwaway test database:
 
-Example event batch:
-
-```json
-{
-  "events": [
-    {
-      "eventId": "e-101",
-      "terminalId": "terminal-1",
-      "storeId": "12",
-      "type": "sale",
-      "occurredAt": "2026-11-28T21:00:00Z",
-      "terminalSequence": 1,
-      "payload": {
-        "saleId": "s-40",
-        "amountMinor": 1250,
-        "businessDate": "2026-11-28"
-      }
-    }
-  ]
-}
+```powershell
+$env:API_URL = "http://localhost:3000"
+$env:DATABASE_URL = "postgres://pos:pos@localhost:5432/pos"
+$env:VERIFY_DROP_REBUILD = "true"
+npm run harness:integration
 ```
 
-## Gift-card offline rule
+Load-test settings can be changed without editing code:
 
-The gift-card is protected in two stages:
+```powershell
+$env:EVENT_COUNT = "100000"
+$env:BATCH_SIZE = "500"
+$env:TARGET_RPS = "50"
+npm run harness:load
+```
 
-1. **When connected:** PostgreSQL chooses one redemption and rejects another if the
-   balance or version has changed.
-2. **When disconnected:** the server previously gives each store a limited allowance.
-   The store cannot spend beyond that allowance.
+The load run checks each accepted/duplicate count, each final store-day total,
+read failures, and measured read throughput. The report's p95 values are
+observations on the machine running the test, not service-level guarantees.
 
-This cannot stop two stores with fully unknown balances from spending without limits.
-The allowance makes overspending bounded, visible, and provable. It is the suitable
-trade-off between customer convenience and financial safety.
+## Demo walkthrough for a reviewer
 
-Cards support:
+1. Open the dashboard and explain that each row is one store and business day.
+   Hover over a table heading for its plain-language definition.
+2. Collapse the Store-day activity rows, then expand them again. The row list
+   scrolls inside its panel rather than consuming the whole page.
+3. Explain that a repeated event ID is ignored, but an event ID reused for
+   different details is rejected.
+4. Explain late events: a closed day's total is preserved; a correction appears
+   on the next open day.
+5. Explain the gift-card tradeoff: connected stores get exact balance control;
+   disconnected stores get limited spending permissions, so possible overspend
+   has a configured ceiling.
+6. Use **Verify totals from event log** to demonstrate rebuilding the totals.
+   The SHA-256 value is a comparison fingerprint, not a legal signature.
 
-- `lease`: store-by-store allocation
-- `per-card`: one offline per-card limit
-- `mixed`: both store allowance and per-card limit
+## Remaining work before a production claim
 
-## Known limits in Iteration 1
+1. Build a real local register queue and verify signed allowances at the
+   terminal while disconnected; test 20 stores offline and reconnecting.
+2. Use per-terminal asymmetric keys, enrollment/rotation/revocation, API
+   authentication, and role-based dashboard access.
+3. Make store time zones configurable and define an explicit policy for events
+   older than 48 hours.
+4. Use snapshots as actual replay checkpoints and test recovery at 10 million
+   events, including concurrent reads and writes during rebuild.
+5. Add PostgreSQL backup/restore, failover, retention/partitioning, monitoring,
+   rate limits, and production secret management.
+6. Test 300-store network behavior, terminal disk limits, prolonged outages,
+   and operator alerts with realistic infrastructure.
 
-- Terminal signatures are HMAC or demo signatures, not production asymmetric keys.
-- The API has no authentication or role separation.
-- The UI does not yet issue allowances or perform reconciliation.
-- Snapshot rebuild is not implemented.
-- Rebuild currently reads all ledger events and will slow down for 10 million events.
-- The harness has not yet added the full database load, 50 requests per second test,
-  40-card concurrent offline test, or 20-outage simulation.
-- The event log is append-only by application behavior, but no periodic external hash
-  checkpoint is configured yet.
-- Docker image build scanning and CI are not configured yet.
+## API quick reference
 
-## Remaining work
-
-Before calling the project complete, add:
-
-1. Real integration tests for the worked examples:
-   duplicate sale, out-of-order void, orphan return, closed day, gift-card examples,
-   and loyalty merge.
-2. A PostgreSQL-backed 100,000-event replay with shuffled late events.
-3. The 50 requests per second ingest and query test.
-4. 40-card concurrent offline allowance test across 2-5 stores.
-5. 20 simulated store outage test.
-6. Snapshot checkpoints for faster rebuild.
-7. Asymmetric terminal keys and signature verification.
-8. Authentication and access control.
-9. External checkpoint/signing for stronger tamper evidence.
-10. React screens for allowances, reconciliation, alerts, and rebuild.
-11. CI build, test, lint, container scan, and pipeline blocking.
-
-## Next-week plan
-
-With another week, improve the system in this order:
-
-1. Snapshots and partitioned event storage.
-2. Real terminal key enrollment and signature verification.
-3. Kafka or a comparable replayable transport only if throughput testing proves it is needed.
-4. Automated outage and chaos testing.
-5. Full operations dashboard.
-6. Security, authentication, image scanning, and CI/CD.
+- `POST /events/batch` — transactionally upload sale/return/void/loyalty/gift-card
+  events (maximum 1,000 per batch).
+- `POST /business-days/close` — close a store's UTC business day.
+- `GET /totals` and `GET /dashboard` — read the dashboard views.
+- `POST /read-model/rebuild` — rebuild totals and return a checksum.
+- `POST /gift-cards` — create a demo card.
+- `POST /gift-cards/redeem-online` — connected redemption.
+- `POST /gift-cards/allowances` — reserve a signed, store-bound offline limit.
+- `POST /gift-cards/redeem-offline` — record offline use when connected again.
+- `POST /gift-cards/reconcile` — settle received offline redemption events.
+- `POST /loyalty/merge` — add earn/burn counters.
