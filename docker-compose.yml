@@ -38,6 +38,22 @@ services:
       db:
         condition: service_healthy
 
+  store-gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      STORE_ID: ${STORE_ID:-store-1}
+      CENTRAL_API_URL: ${CENTRAL_API_URL:-http://api:3000}
+      GATEWAY_DB_PATH: /var/lib/pos-gateway/gateway.sqlite
+      PORT: 3101
+    volumes:
+      - store-gateway-data:/var/lib/pos-gateway
+    ports:
+      - "3101:3101"
+    depends_on:
+      - api
+
   web:
     build:
       context: ./web
@@ -45,6 +61,8 @@ services:
       - "8080:80"
     depends_on:
       - api
+      - store-gateway
 
 volumes:
   pos-db:
+  store-gateway-data:

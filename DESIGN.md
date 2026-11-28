@@ -9,9 +9,11 @@ and disconnected stores.
 ## Components
 
 - React dashboard for store-day totals and gift-card/loyalty summaries.
+- A per-store Node gateway that serves the React register page and keeps offline
+  allowances and a redemption outbox in SQLite.
 - Node/Express API for event ingestion, gift cards, day close, and rebuilding.
 - PostgreSQL as the event log, current gift-card state, and dashboard read model.
-- Docker Compose with one database and two API replicas.
+- Docker Compose with one database, two API replicas, and one demo store gateway.
 - API integration and load harnesses.
 
 ## Source of truth and read models
@@ -52,10 +54,17 @@ store-bound, expires within six hours, and is signed with the local HMAC secret.
 Issuance and use are serialized against the card/allowance rows so two requests
 cannot exceed the same reservation.
 
-Disconnected terminals cannot consult the shared database, so this code does
-not make offline redemption a fully independent terminal operation. A production
-terminal needs durable local storage and an asymmetric credential it can use to
-verify its allowance without exposing a shared server secret.
+Disconnected terminals send redemptions to their store's local gateway. The
+gateway uses a SQLite transaction to reserve allowance capacity and append each
+redemption to a durable outbox. When central service returns, it uploads events
+with stable IDs; retrying a partially completed upload is idempotent.
+
+The prototype gateway trusts the allowance record it cached while online. It
+does not verify the central HMAC signature itself while offline, and its LAN API
+has no authentication. If local data is altered, a redemption can be accepted
+at the store and rejected by the central API during sync. Production requires
+public-key allowance verification, gateway/terminal authentication, and
+managed key enrollment before relying on offline approvals.
 
 ## Loyalty and money
 

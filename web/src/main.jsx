@@ -30,6 +30,11 @@ tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafcff}.store{
 .tooltip-anchor{position:relative;display:inline-flex;cursor:help}.tooltip-float{position:fixed;z-index:99999;width:max-content;max-width:min(280px,calc(100vw - 24px));background:#17233a;color:#fff;padding:9px 11px;border-radius:7px;font-size:11px;font-weight:600;line-height:1.4;text-transform:none;letter-spacing:normal;box-shadow:0 10px 28px rgba(20,35,60,.32);pointer-events:none}
 .nav-item{border:0;width:100%;text-align:left;background:transparent;cursor:pointer}
 .nav-item:hover{background:rgba(255,255,255,.07);color:#fff}.nav-item:focus-visible{outline:2px solid #43c4a0;outline-offset:2px}
+.gateway-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:18px}
+.gateway-form{display:grid;gap:10px}.gateway-form label{display:grid;gap:5px;color:#66758a;font-size:12px;font-weight:700}
+.gateway-form input{width:100%;border:1px solid #d5deea;border-radius:8px;padding:10px 11px;font:inherit;color:#172033}
+.gateway-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.gateway-table{max-height:240px;overflow:auto}
+@media(max-width:850px){.gateway-grid{grid-template-columns:1fr}}
 .icon{font-size:15px}.date{color:#66758a}.zero{color:#a5afbb}
 @media(max-width:1100px){.metrics{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
 @media(max-width:900px){.sidebar{overflow-x:auto}.logo{margin-right:6px}.side-label{display:none}.nav-item{white-space:nowrap}.main{padding:20px 14px}.metrics{grid-template-columns:1fr 1fr}.top h1{font-size:22px}}
@@ -85,6 +90,209 @@ function moneyMinor(value) {
   return amount.toLocaleString(undefined, { style: "currency", currency: "USD" });
 }
 
+function newEventId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function OfflineRegister() {
+  const [gateway, setGateway] = useState(null);
+  const [allowances, setAllowances] = useState([]);
+  const [outbox, setOutbox] = useState([]);
+  const [cardId, setCardId] = useState("");
+  const [reserveAmount, setReserveAmount] = useState("");
+  const [redeemAmount, setRedeemAmount] = useState("");
+  const [terminalId, setTerminalId] = useState("terminal-1");
+  const [eventId, setEventId] = useState(newEventId);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+
+  async function gatewayRequest(path, options) {
+    const response = await fetch(`/gateway${path}`, options);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    return result;
+  }
+
+  async function refresh() {
+    const [health, allowanceRows, outboxRows] = await Promise.all([
+      gatewayRequest("/health"),
+      gatewayRequest("/allowances"),
+      gatewayRequest("/outbox")
+    ]);
+    setGateway(health);
+    setAllowances(allowanceRows);
+    setOutbox(outboxRows);
+    setError("");
+  }
+
+  useEffect(() => {
+    refresh().catch((loadError) => setError(loadError.message));
+  }, []);
+
+  async function issueAllowance(event) {
+    event.preventDefault();
+    const assignedMinor = Math.round(Number(reserveAmount) * 100);
+    if (!cardId || !Number.isSafeInteger(assignedMinor) || assignedMinor <= 0) {
+      setError("Enter a card ID and a positive allowance amount.");
+      return;
+    }
+    setWorking(true);
+    setError("");
+    try {
+      await gatewayRequest("/allowances", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          allowanceId: newEventId(),
+          cardId,
+          assignedMinor,
+          expiresAt: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString()
+        })
+      });
+      setNotice("Allowance reserved while online. The gateway can now queue local sales.");
+      setReserveAmount("");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function queueRedemption(event) {
+    event.preventDefault();
+    const amountMinor = Math.round(Number(redeemAmount) * 100);
+    if (!cardId || !terminalId || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      setError("Enter a card ID, terminal ID, and positive redemption amount.");
+      return;
+    }
+    setWorking(true);
+    setError("");
+    try {
+      await gatewayRequest("/redemptions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ eventId, cardId, terminalId, amountMinor })
+      });
+      setEventId(newEventId());
+      setRedeemAmount("");
+      setNotice("Saved on this store's gateway. It will sync when central service is reachable.");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function syncOutbox() {
+    setWorking(true);
+    setError("");
+    try {
+      const result = await gatewayRequest("/sync", { method: "POST" });
+      setNotice(`Synced ${result.synced}; rejected ${result.rejected}; still queued ${result.queued}.`);
+      await refresh();
+    } catch (requestError) {
+      setNotice("Central service is unavailable. Saved redemptions remain queued on the gateway.");
+      setError(requestError.message);
+      await refresh().catch(() => {});
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <section className="panel" id="store-gateway" style={{ marginTop: 16 }}>
+      <div className="panel-head">
+        <div>
+          <h2>Offline store register</h2>
+          <div className="panel-caption">
+            Reserve a limited amount online, queue locally during an outage, then sync later.
+          </div>
+        </div>
+        <div className="gateway-actions">
+          <span className={`pill ${gateway?.ok ? "closed" : "open"}`}>
+            {gateway?.ok ? `${gateway.storeId} gateway ready` : "Gateway unavailable"}
+          </span>
+          <button className="secondary" onClick={() => refresh().catch((e) => setError(e.message))}>
+            Refresh
+          </button>
+        </div>
+      </div>
+      <div className="gateway-grid">
+        <form className="gateway-form" onSubmit={issueAllowance}>
+          <strong>1. Reserve offline spending</strong>
+          <label>Gift card ID
+            <input value={cardId} onChange={(event) => setCardId(event.target.value)} required />
+          </label>
+          <label>Amount to reserve ($)
+            <input type="number" min="0.01" step="0.01" value={reserveAmount}
+              onChange={(event) => setReserveAmount(event.target.value)} required />
+          </label>
+          <button disabled={working}>Reserve for five hours</button>
+          <small className="muted">This step needs a connection to the central service.</small>
+        </form>
+        <form className="gateway-form" onSubmit={queueRedemption}>
+          <strong>2. Queue a redemption at this store</strong>
+          <label>Terminal ID
+            <input value={terminalId} onChange={(event) => setTerminalId(event.target.value)} required />
+          </label>
+          <label>Amount ($)
+            <input type="number" min="0.01" step="0.01" value={redeemAmount}
+              onChange={(event) => setRedeemAmount(event.target.value)} required />
+          </label>
+          <button disabled={working}>Save redemption locally</button>
+          <small className="muted">The store gateway checks the remaining allowance and writes to SQLite.</small>
+        </form>
+        <div>
+          <div className="gateway-actions">
+            <strong>Reserved allowances</strong>
+            <button className="secondary" disabled={working} onClick={syncOutbox}>Sync queued events</button>
+          </div>
+          <div className="table-wrap gateway-table">
+            <table>
+              <thead><tr><th>Card</th><th>Remaining</th><th>Expires</th></tr></thead>
+              <tbody>
+                {allowances.map((allowance) => (
+                  <tr key={allowance.allowanceId}>
+                    <td>{allowance.cardId}</td>
+                    <td className="money">{moneyMinor(allowance.remainingMinor)}</td>
+                    <td>{new Date(allowance.expiresAt).toLocaleTimeString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {allowances.length === 0 && <div className="empty">Reserve an allowance before the store goes offline.</div>}
+          </div>
+        </div>
+        <div>
+          <strong>Local outbox ({gateway?.queuedEvents || 0} waiting)</strong>
+          <div className="table-wrap gateway-table">
+            <table>
+              <thead><tr><th>Event</th><th>Amount</th><th>Status</th></tr></thead>
+              <tbody>
+                {outbox.map((item) => (
+                  <tr key={item.eventId}>
+                    <td>{item.eventId.slice(0, 12)}</td>
+                    <td className="money">{moneyMinor(item.amountMinor)}</td>
+                    <td>{item.status === "queued" ? "Waiting to sync" : item.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {outbox.length === 0 && <div className="empty">No redemptions queued.</div>}
+          </div>
+        </div>
+      </div>
+      {notice && <div className="panel-caption" role="status" style={{ padding: "0 18px 12px" }}>{notice}</div>}
+      {error && <div className="panel-caption warn" role="alert" style={{ padding: "0 18px 18px" }}>{error}</div>}
+    </section>
+  );
+}
+
 function App() {
   const [totals, setTotals] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -103,6 +311,8 @@ function App() {
       ? "gift-cards-detail"
       : sectionId === "reconciliation"
         ? "reconciliation-detail"
+        : sectionId === "gateway"
+          ? "store-gateway"
         : sectionId;
     const target = document.getElementById(elementId);
     if (target) {
@@ -116,9 +326,13 @@ function App() {
   async function reload() {
     setLoading(true);
     try {
-      const [totalsResponse, healthResponse, dashboardResponse, giftCardsResponse, loyaltyResponse] = await Promise.all([
+      const responses = await Promise.all([
         fetch("/totals"), fetch("/health"), fetch("/dashboard"), fetch("/gift-cards"), fetch("/loyalty")
       ]);
+      if (responses.some((response) => !response.ok)) {
+        throw new Error("Central ledger is unavailable");
+      }
+      const [totalsResponse, healthResponse, dashboardResponse, giftCardsResponse, loyaltyResponse] = responses;
       setTotals(await totalsResponse.json());
       setHealth((await healthResponse.json()).ok === true);
       setSummary(await dashboardResponse.json());
@@ -155,16 +369,25 @@ function App() {
 
   useEffect(() => {
     async function bootstrap() {
-      try {
-        const dashboard = await fetch("/dashboard");
-        const summary = await dashboard.json();
-        if (Number(summary.storeDays || 0) === 0) {
-          await fetch("/demo/load", { method: "POST" });
+      for (let attempt = 0; attempt < 6; attempt++) {
+        try {
+          const dashboard = await fetch("/dashboard");
+          if (!dashboard.ok) throw new Error("Central ledger is unavailable");
+          const summary = await dashboard.json();
+          if (Number(summary.storeDays || 0) === 0) {
+            const demo = await fetch("/demo/load", { method: "POST" });
+            if (!demo.ok) throw new Error("Demo data could not be loaded");
+          }
+          await reload();
+          return;
+        } catch {
+          if (attempt === 5) {
+            setHealth(false);
+            setLoading(false);
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
         }
-        await reload();
-      } catch {
-        setHealth(false);
-        setLoading(false);
       }
     }
     bootstrap();
@@ -188,6 +411,7 @@ function App() {
           <button className={`nav-item ${activeSection === "store-totals" ? "active" : ""}`} onClick={() => navigate("store-totals")}>▦ Store-day totals</button>
           <button className={`nav-item ${activeSection === "gift-cards" ? "active" : ""}`} onClick={() => navigate("gift-cards")}>◇ Gift cards</button>
           <button className={`nav-item ${activeSection === "reconciliation" ? "active" : ""}`} onClick={() => navigate("reconciliation")}>↻ Reconciliation</button>
+          <button className={`nav-item ${activeSection === "gateway" ? "active" : ""}`} onClick={() => navigate("gateway")}>▣ Offline register</button>
         </aside>
 
         <main className="main" id="overview">
@@ -350,6 +574,8 @@ function App() {
               {loyalty.length === 0 && <div className="empty"><strong>No loyalty accounts loaded</strong><br />Use “Load demo data” to populate loyalty examples.</div>}
             </div>
           </section>
+
+          <OfflineRegister />
 
           {visibleTotals.length > 0 && (
             <section className="panel" style={{ marginTop: 16 }}>

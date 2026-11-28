@@ -9,6 +9,35 @@ The short version: each action is saved as a uniquely identified event in
 PostgreSQL. The dashboard totals are a view of those events, so the view can be
 rebuilt if it is lost. Repeating an event ID does not apply the action twice.
 
+## Iteration 10: local store gateway
+
+New in this iteration:
+
+- Each store can run a Node gateway with a persistent SQLite database. Its
+  React register page is served by that same gateway, so it remains on the
+  store's local network when the central service is unreachable.
+- Before going offline, the store reserves a limited gift-card allowance.
+  During an outage, the gateway atomically checks that allowance and saves
+  redemptions in a durable outbox. When the connection returns, it uploads the
+  queued events; retries use the same event IDs and are safe.
+- Compose now starts the gateway at <http://localhost:3101>, and the central
+  dashboard at <http://localhost:8080> can reach it through `/gateway`.
+- The gateway test simulates a central outage, concurrent attempts to exceed
+  one allowance, a gateway restart, and later synchronization.
+
+In simple terms: the store reserves a spending limit while online. Its local
+gateway then records purchases and enforces that limit without internet. Later,
+it sends the saved records to the central service. Disconnected stores still
+cannot see one another's latest spending, so the central allowance remains the
+cross-store overspend limit.
+
+**Prototype security limit:** the gateway trusts the allowance record it saved;
+it does not independently verify the server's HMAC while offline. The local
+gateway API also has no authentication. If its local data or network is
+tampered with, a redemption accepted locally may be rejected during sync.
+Production use still requires signed allowances verified with a public key,
+terminal/gateway authentication, and managed key enrollment.
+
 ## Iteration 9: correctness, concurrency, and dashboard usability
 
 New in this iteration:
@@ -91,12 +120,12 @@ requests.
 | Event arriving 48 hours late | API integration-tested; no maximum-age cutoff is enforced |
 | Online gift-card concurrency | Database row locking; integration-tested |
 | Bounded offline allowances and reconciliation | Signed/store-bound allowance and actual concurrent API tests |
-| Offline terminal operation with no network | **Not complete**; current redemption endpoint still needs the API |
+| Offline terminal operation with no network | Prototype: per-store SQLite gateway and durable outbox; local signature verification/authentication still needed |
 | Loyalty earn/burn convergence | Additive event counters; negative balances are allowed |
 | 100,000-event test, 12% duplicates, 3% early returns | Passed in GitHub Actions; exact workload and totals verified below |
 | 50 reads/second during event uploads | Passed in GitHub Actions with no failed reads; see measured result below |
 | 40 cards across 2–5 stores | API test with 140 actual redemptions and reconciliation |
-| 20 stores disconnected for 6 hours | **Not complete**; no terminal queue / outage-and-reconnect simulation |
+| 20 stores disconnected for 6 hours | **Not complete**; gateway restart/outage tested for one store, not 20 stores for six hours |
 | Delete and rebuild totals with same checksum | Opt-in integration test; requires isolated test database |
 | 10-million-event rebuild using snapshots | **Not complete**; snapshots are recorded but are not used to resume replay |
 | 300 stores / 2,400 terminals | Represented in the load data; not a production deployment test |
@@ -113,9 +142,9 @@ reads. It sustained 50 reads/second; read p95 was 7.37 ms, upload-batch p95 was
 715.14 ms, and the run took 121.46 seconds on the CI runner.
 
 These are measurements from one test runner, not a production-capacity
-guarantee. The 100,000-event requirement now passes, but much larger recovery,
-real disconnected-terminal operation, authentication, and high availability
-remain production work.
+guarantee. The 100,000-event requirement passes, but much larger recovery,
+multi-store outage tests, authentication, and high availability remain
+production work.
 
 Passing a local test is evidence for that scenario, not a guarantee of
 production capacity. The current system has one PostgreSQL primary, no
@@ -133,11 +162,15 @@ docker compose up --build -d
 Open:
 
 - Dashboard: <http://localhost:8080>
+- Store gateway / React register: <http://localhost:3101>
 - API health: <http://localhost:3000/health>
 
 The local database password and signing key in Compose are development-only.
 Set a private `LEDGER_SIGNING_SECRET` in a local `.env` before using the demo
 outside a private machine. Never commit `.env` or production credentials.
+The demo gateway uses `STORE_ID=store-1` and a named SQLite volume. A real
+store deployment must set its own `STORE_ID` and central `CENTRAL_API_URL`;
+keep the unauthenticated gateway on a trusted network only.
 
 ## Tests
 
@@ -190,22 +223,25 @@ observations on the machine running the test, not service-level guarantees.
    Hover over a table heading for its plain-language definition.
 2. Collapse the Store-day activity rows, then expand them again. The row list
    scrolls inside its panel rather than consuming the whole page.
-3. Explain that a repeated event ID is ignored, but an event ID reused for
+3. Open **Offline register**. While connected, reserve a small allowance for an
+   existing demo card. Redeem against it, then use **Sync queued events** to
+   show the store gateway outbox and central reconciliation.
+4. Explain that a repeated event ID is ignored, but an event ID reused for
    different details is rejected.
-4. Explain late events: a closed day's total is preserved; a correction appears
+5. Explain late events: a closed day's total is preserved; a correction appears
    on the next open day.
-5. Explain the gift-card tradeoff: connected stores get exact balance control;
+6. Explain the gift-card tradeoff: connected stores get exact balance control;
    disconnected stores get limited spending permissions, so possible overspend
    has a configured ceiling.
-6. Use **Verify totals from event log** to demonstrate rebuilding the totals.
+7. Use **Verify totals from event log** to demonstrate rebuilding the totals.
    The SHA-256 value is a comparison fingerprint, not a legal signature.
 
 ## Remaining work before a production claim
 
-1. Build a real local register queue and verify signed allowances at the
-   terminal while disconnected; test 20 stores offline and reconnecting.
-2. Use per-terminal asymmetric keys, enrollment/rotation/revocation, API
-   authentication, and role-based dashboard access.
+1. Verify signed allowances locally using public-key signatures, authenticate
+   terminals/gateways, and add key enrollment, rotation, and revocation.
+2. Test 20 store gateways disconnected for six hours, including terminal disk
+   limits, power loss, and reconnect/retry behavior.
 3. Make store time zones configurable and define an explicit policy for events
    older than 48 hours.
 4. Use snapshots as actual replay checkpoints and test recovery at 10 million
@@ -228,3 +264,6 @@ observations on the machine running the test, not service-level guarantees.
 - `POST /gift-cards/redeem-offline` — record offline use when connected again.
 - `POST /gift-cards/reconcile` — settle received offline redemption events.
 - `POST /loyalty/merge` — add earn/burn counters.
+- Store gateway `POST /allowances` — reserve an allowance from central service.
+- Store gateway `POST /redemptions` — save a redemption to local SQLite.
+- Store gateway `POST /sync` — upload queued redemptions when connected.
