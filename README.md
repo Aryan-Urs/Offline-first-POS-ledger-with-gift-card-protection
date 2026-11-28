@@ -186,6 +186,8 @@ Newly added:
 - Three loyalty accounts, including one with a negative balance.
 - A populated Gift cards sidebar section.
 - A populated Loyalty reconciliation sidebar section.
+- The dashboard automatically loads demo PostgreSQL data when the database has
+  no store-day rows.
 - Clear empty states until demo or real data is loaded.
 
 What this solves:

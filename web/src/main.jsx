@@ -123,16 +123,16 @@ function App() {
     } finally {
       setLoading(false);
     }
+  }
 
-    async function loadDemoData() {
-      setLoading(true);
-      try {
-        const response = await fetch("/demo/load", { method: "POST" });
-        if (!response.ok) throw new Error("Demo data could not be loaded");
-        await reload();
-      } finally {
-        setLoading(false);
-      }
+  async function loadDemoData() {
+    setLoading(true);
+    try {
+      const response = await fetch("/demo/load", { method: "POST" });
+      if (!response.ok) throw new Error("Demo data could not be loaded");
+      await reload();
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -148,7 +148,22 @@ function App() {
     }
   }
 
-  useEffect(() => { reload(); }, []);
+  useEffect(() => {
+    async function bootstrap() {
+      try {
+        const dashboard = await fetch("/dashboard");
+        const summary = await dashboard.json();
+        if (Number(summary.storeDays || 0) === 0) {
+          await fetch("/demo/load", { method: "POST" });
+        }
+        await reload();
+      } catch {
+        setHealth(false);
+        setLoading(false);
+      }
+    }
+    bootstrap();
+  }, []);
 
   const visibleTotals = totals.filter((row) =>
     Number(row.total_minor) !== 0 ||
