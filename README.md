@@ -117,6 +117,26 @@ Docker stress verification completed:
 - The live stress harness reported 0 failed upload requests.
 - Totals rebuilt successfully across 802 store-day rows.
 
+## Git status
+
+The project has been initialized as a Git repository and source files have been
+committed. The GitHub remote is:
+
+```text
+https://github.com/Aryan-Urs/Offline-first-POS-ledger-with-gift-card-protection.git
+```
+
+No `.env`, private key, password, access token, dependency folder, build output,
+ZIP archive, or downloaded PDF is tracked.
+
+GitHub push is currently blocked only by credential authentication. Run this in a
+normal interactive terminal:
+
+```powershell
+git credential-manager github login --username Aryan-Urs --browser --force
+git push -u origin master
+```
+
 ## Document requirement check
 
 | P2 requirement | Current state |
