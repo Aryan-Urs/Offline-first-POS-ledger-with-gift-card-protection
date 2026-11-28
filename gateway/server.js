@@ -4,6 +4,10 @@ const express = require("express");
 const { DatabaseSync } = require("node:sqlite");
 const { mkdirSync } = require("node:fs");
 const { dirname, join } = require("node:path");
+const {
+  allowanceKeyIdFromBase64,
+  verifyAllowance
+} = require("../shared/allowance-signature");
 
 function createGateway(options = {}) {
   const storeId = options.storeId || process.env.STORE_ID || "store-1";
@@ -30,6 +34,7 @@ function createGateway(options = {}) {
       assigned_minor INTEGER NOT NULL CHECK(assigned_minor > 0),
       used_minor INTEGER NOT NULL DEFAULT 0 CHECK(used_minor >= 0),
       expires_at TEXT NOT NULL,
+      key_id TEXT,
       signature TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     );
@@ -54,7 +59,17 @@ function createGateway(options = {}) {
 
     CREATE INDEX IF NOT EXISTS outbox_events_status_created
       ON outbox_events(status, created_at);
+
+    CREATE TABLE IF NOT EXISTS verification_keys (
+      key_id TEXT PRIMARY KEY,
+      public_key TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
   `);
+  const allowanceColumns = db.prepare("PRAGMA table_info(offline_allowances)").all();
+  if (!allowanceColumns.some((column) => column.name === "key_id")) {
+    db.exec("ALTER TABLE offline_allowances ADD COLUMN key_id TEXT");
+  }
 
   const app = express();
   app.use(express.json({ limit: "16kb" }));
@@ -131,6 +146,28 @@ function createGateway(options = {}) {
       return res.status(400).json({ error: "INVALID_ALLOWANCE_REQUEST" });
     }
 
+    let keyResponse;
+    try {
+      keyResponse = await fetchImpl(
+        new URL("/gift-cards/allowances/verification-key", centralApiUrl),
+        { signal: AbortSignal.timeout(10000) }
+      );
+    } catch (error) {
+      return res.status(503).json({
+        error: "CENTRAL_API_UNAVAILABLE",
+        message: error.message
+      });
+    }
+    if (!keyResponse.ok) {
+      return res.status(502).json({ error: "ALLOWANCE_VERIFICATION_KEY_UNAVAILABLE" });
+    }
+    const key = await keyResponse.json();
+    if (key.algorithm !== "Ed25519" ||
+        typeof key.keyId !== "string" ||
+        allowanceKeyIdFromBase64(key.publicKey) !== key.keyId) {
+      return res.status(502).json({ error: "INVALID_ALLOWANCE_VERIFICATION_KEY" });
+    }
+
     let response;
     try {
       response = await fetchImpl(new URL("/gift-cards/allowances", centralApiUrl), {
@@ -154,21 +191,43 @@ function createGateway(options = {}) {
 
     const result = await response.json();
     if (!response.ok) return res.status(response.status).json(result);
+    if (result.keyId !== key.keyId ||
+        result.allowanceId !== allowanceId ||
+        result.cardId !== cardId ||
+        result.storeId !== storeId ||
+        result.assignedMinor !== assignedMinor ||
+        result.expiresAt !== expiry.toISOString() ||
+        !verifyAllowance(key.publicKey, key.keyId, result.signature, result)) {
+      return res.status(502).json({ error: "INVALID_CENTRAL_ALLOWANCE_SIGNATURE" });
+    }
+
+    db.prepare(`
+      INSERT INTO verification_keys (key_id, public_key)
+      VALUES (?, ?)
+      ON CONFLICT(key_id) DO NOTHING
+    `).run(key.keyId, key.publicKey);
+    const savedKey = db.prepare(
+      "SELECT public_key FROM verification_keys WHERE key_id=?"
+    ).get(key.keyId);
+    if (!savedKey || savedKey.public_key !== key.publicKey) {
+      return res.status(409).json({ error: "LOCAL_VERIFICATION_KEY_CONFLICT" });
+    }
     db.prepare(`
       INSERT INTO offline_allowances
-        (allowance_id, card_id, store_id, assigned_minor, expires_at, signature)
-      VALUES (?, ?, ?, ?, ?, ?)
+        (allowance_id, card_id, store_id, assigned_minor, expires_at, key_id, signature)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(allowance_id) DO NOTHING
     `).run(result.allowanceId, result.cardId, result.storeId,
-      result.assignedMinor, result.expiresAt, result.signature);
+      result.assignedMinor, result.expiresAt, result.keyId, result.signature);
     const saved = db.prepare(`
-      SELECT card_id, store_id, assigned_minor, expires_at, signature
+      SELECT card_id, store_id, assigned_minor, expires_at, key_id, signature
       FROM offline_allowances WHERE allowance_id=?
     `).get(result.allowanceId);
     if (!saved || saved.card_id !== result.cardId ||
         saved.store_id !== storeId ||
         Number(saved.assigned_minor) !== result.assignedMinor ||
         saved.expires_at !== result.expiresAt ||
+        saved.key_id !== result.keyId ||
         saved.signature !== result.signature) {
       return res.status(409).json({ error: "LOCAL_ALLOWANCE_CONFLICT" });
     }
@@ -202,7 +261,8 @@ function createGateway(options = {}) {
 
       const now = new Date().toISOString();
       const allowance = db.prepare(`
-        SELECT allowance_id, assigned_minor, used_minor, signature
+        SELECT allowance_id, card_id, store_id, assigned_minor, used_minor,
+               expires_at, key_id, signature
         FROM offline_allowances
         WHERE card_id=? AND store_id=? AND expires_at > ?
           AND assigned_minor-used_minor >= ?
@@ -221,6 +281,25 @@ function createGateway(options = {}) {
       if (Number(update.changes) !== 1) {
         db.exec("ROLLBACK");
         return res.status(409).json({ error: "OFFLINE_ALLOWANCE_EXHAUSTED" });
+      }
+      const verificationKey = allowance.key_id &&
+        db.prepare("SELECT public_key FROM verification_keys WHERE key_id=?")
+          .get(allowance.key_id);
+      if (!verificationKey ||
+          !verifyAllowance(
+            verificationKey.public_key,
+            allowance.key_id,
+            allowance.signature,
+            {
+              allowanceId: allowance.allowance_id,
+              cardId: allowance.card_id,
+              storeId: allowance.store_id,
+              assignedMinor: Number(allowance.assigned_minor),
+              expiresAt: allowance.expires_at
+            }
+          )) {
+        db.exec("ROLLBACK");
+        return res.status(409).json({ error: "INVALID_ALLOWANCE_SIGNATURE" });
       }
       db.prepare(`
         INSERT INTO outbox_events

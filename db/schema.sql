@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS offline_allowances (
   assigned_minor bigint NOT NULL,
   used_minor bigint NOT NULL DEFAULT 0,
   expires_at timestamptz NOT NULL,
+  signing_key_id text,
   revoked boolean NOT NULL DEFAULT false
 );
 

@@ -11,6 +11,11 @@ const {
   spreadMinor,
   worstOfflineOverspend
 } = require("./core");
+const {
+  createAllowanceKeyPair,
+  signAllowance,
+  verifyAllowance
+} = require("../shared/allowance-signature");
 
 const app = express();
 app.use(express.json({ limit: "10mb" }));
@@ -21,6 +26,7 @@ const pool = new Pool({
     "postgres://pos:pos@localhost:5432/pos"
 });
 const secret = process.env.LEDGER_SIGNING_SECRET || "change-me-for-demo";
+const allowanceKeys = createAllowanceKeyPair(secret);
 
 function addDays(dateString, days) {
   const date = new Date(`${dateString}T00:00:00Z`);
@@ -60,7 +66,7 @@ async function lockStoreDay(client, storeId, date) {
 }
 
 function allowanceSignature(row) {
-  return hmacState(secret, {
+  return signAllowance(allowanceKeys.privateKey, allowanceKeys.keyId, {
     allowanceId: row.allowance_id,
     cardId: row.card_id,
     storeId: row.store_id,
@@ -70,11 +76,14 @@ function allowanceSignature(row) {
 }
 
 function isValidAllowanceSignature(signature, row) {
-  if (typeof signature !== "string" || !/^[a-f0-9]{64}$/i.test(signature)) return false;
-  const expected = Buffer.from(allowanceSignature(row), "hex");
-  const received = Buffer.from(signature, "hex");
-  return received.length === expected.length &&
-    crypto.timingSafeEqual(received, expected);
+  return row.signing_key_id === allowanceKeys.keyId &&
+    verifyAllowance(allowanceKeys.publicKey, row.signing_key_id, signature, {
+      allowanceId: row.allowance_id,
+      cardId: row.card_id,
+      storeId: row.store_id,
+      assignedMinor: Number(row.assigned_minor),
+      expiresAt: new Date(row.expires_at).toISOString()
+    });
 }
 
 async function offlineReservation(client, cardId, excludedAllowanceId = null) {
@@ -772,6 +781,14 @@ app.post("/gift-cards/redeem-online", async (req, res) => {
   }
 });
 
+app.get("/gift-cards/allowances/verification-key", (_req, res) => {
+  res.json({
+    algorithm: "Ed25519",
+    keyId: allowanceKeys.keyId,
+    publicKey: allowanceKeys.publicKey
+  });
+});
+
 app.post("/gift-cards/allowances", async (req, res) => {
   const { allowanceId, cardId, storeId, assignedMinor, expiresAt } = req.body;
   const expiry = new Date(expiresAt);
@@ -810,11 +827,13 @@ app.post("/gift-cards/allowances", async (req, res) => {
     }
     const result = await client.query(`
       INSERT INTO offline_allowances
-        (allowance_id,card_id,store_id,assigned_minor,expires_at)
-      VALUES ($1,$2,$3,$4,$5)
+        (allowance_id,card_id,store_id,assigned_minor,expires_at,signing_key_id)
+      VALUES ($1,$2,$3,$4,$5,$6)
       ON CONFLICT (allowance_id) DO NOTHING
-      RETURNING allowance_id,card_id,store_id,assigned_minor,expires_at
-    `, [allowanceId, cardId, storeId, assignedMinor, normalizedExpiry]);
+      RETURNING allowance_id,card_id,store_id,assigned_minor,expires_at,
+                signing_key_id
+    `, [allowanceId, cardId, storeId, assignedMinor, normalizedExpiry,
+      allowanceKeys.keyId]);
     if (!result.rowCount) {
       const existing = await client.query(
         "SELECT * FROM offline_allowances WHERE allowance_id=$1",
@@ -827,10 +846,15 @@ app.post("/gift-cards/allowances", async (req, res) => {
         await client.query("ROLLBACK");
         return res.status(409).json({ error: "ALLOWANCE_ID_CONFLICT" });
       }
+      if (existingRow.signing_key_id !== allowanceKeys.keyId) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "ALLOWANCE_REISSUE_REQUIRED" });
+      }
       await client.query("COMMIT");
       return res.status(200).json({
         allowanceId, cardId, storeId, assignedMinor,
         expiresAt: new Date(existingRow.expires_at).toISOString(),
+        keyId: allowanceKeys.keyId,
         signature: allowanceSignature(existingRow)
       });
     }
@@ -839,6 +863,7 @@ app.post("/gift-cards/allowances", async (req, res) => {
     res.status(201).json({
       allowanceId, cardId, storeId, assignedMinor,
       expiresAt: new Date(row.expires_at).toISOString(),
+      keyId: allowanceKeys.keyId,
       signature: allowanceSignature(row)
     });
   } catch (error) {
@@ -1280,6 +1305,10 @@ async function ensureRuntimeSchema() {
   await pool.query(`
     CREATE INDEX IF NOT EXISTS gift_card_redemptions_allowance
       ON gift_card_redemptions(allowance_id)
+  `);
+  await pool.query(`
+    ALTER TABLE offline_allowances
+      ADD COLUMN IF NOT EXISTS signing_key_id text
   `);
   await pool.query(`
     CREATE INDEX IF NOT EXISTS offline_allowances_card_expiry

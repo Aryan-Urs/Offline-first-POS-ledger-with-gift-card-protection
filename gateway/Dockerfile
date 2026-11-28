@@ -10,6 +10,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY gateway ./gateway
+COPY shared ./shared
 COPY --from=web-build /app/web/dist ./gateway/public
 EXPOSE 3101
 CMD ["node", "gateway/server.js"]

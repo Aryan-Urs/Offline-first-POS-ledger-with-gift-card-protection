@@ -38,7 +38,9 @@ function makeEvents(runId) {
 
   for (let i = 0; i < uniqueCount; i++) {
     const storeId = `${runId}-store-${i % 300}`;
-    const occurredAt = new Date(Date.UTC(2026, 10, 28, 2, i % 2880)).toISOString();
+    const occurredAt = new Date(
+      Date.UTC(2026, 10, 28, 2) + (i % (48 * 60)) * 60 * 1000
+    ).toISOString();
     const amountMinor = 100 + (i % 500);
     sales[i] = {
       eventId: `${runId}-event-${i}`,
@@ -120,6 +122,16 @@ async function main() {
   const { events, orphanReturns, expectedTotals } = makeEvents(runId);
   assert.equal(orphanReturns, Math.floor(eventCount * 0.03),
     "the generated workload must contain exactly 3% out-of-order returns");
+  const eventTimeRange = events.slice(0, Math.floor(eventCount * 0.88))
+    .reduce((range, event) => {
+      const time = Date.parse(event.occurredAt);
+      return {
+        first: Math.min(range.first, time),
+        last: Math.max(range.last, time)
+      };
+    }, { first: Infinity, last: -Infinity });
+  assert.ok(eventTimeRange.last - eventTimeRange.first < 48 * 60 * 60 * 1000,
+    "all generated event times must fit within 48 hours");
   const requestBatches = [];
   for (let start = 0; start < events.length; start += batchSize) {
     requestBatches.push(events.slice(start, start + batchSize));

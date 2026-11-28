@@ -1,100 +1,88 @@
-# P2 design
+# P2 design: Offline-first POS ledger
 
-## Goal
+## Assumptions and hard problem
 
-Accept retries and out-of-order store events without counting money twice, keep
-closed business-day totals stable, and control gift-card risk across connected
-and disconnected stores.
+The target is 300 stores and 2,400 terminals. A store can be disconnected for
+up to six hours; events can be duplicated, reordered, and delayed up to 48
+hours. Online gift-card spending must be exact. Offline stores cannot share a
+live balance, so the design caps each store's independent permission and makes
+the worst-case overspend calculable. The prototype uses UTC and a 02:00
+business-day boundary until each store's time zone is configured.
 
 ## Components
 
-- React dashboard for store-day totals and gift-card/loyalty summaries.
-- A per-store Node gateway that serves the React register page and keeps offline
-  allowances and a redemption outbox in SQLite.
-- Node/Express API for event ingestion, gift cards, day close, and rebuilding.
-- PostgreSQL as the event log, current gift-card state, and dashboard read model.
-- Docker Compose with one database, two API replicas, and one demo store gateway.
-- API integration and load harnesses.
+```text
+POS/browser -> per-store Node gateway (SQLite allowance + outbox)
+                         | reconnect / retry
+React dashboard -> Nginx -> Node API x2 -> PostgreSQL
+                                  event log + rebuildable read models
+```
 
-## Source of truth and read models
+PostgreSQL is the source of truth. The two API processes share one database.
+The store gateway remains available during a central outage and persists its
+queue in a named SQLite volume. The React dashboard explains totals and
+provides a demo register. There is no message broker: PostgreSQL transactions
+and the local outbox cover the current scope without another service to
+operate.
 
-`ledger_events` is the event history. Event IDs are unique. Each accepted batch
-and its projection changes commit in one transaction. Repeating the same event
-with the same details is harmless; repeating an ID with different details is
-rejected.
+## Data model
 
-`store_day_totals` is a rebuildable view. It is not the event history.
-`reference_states` tracks sale references and `pending_actions` holds returns
-and voids that arrive before their sale. A rebuild restores those tables from
-the event log. Business-day close is also recorded as a ledger event so a
-rebuild can restore the closed flag.
+- `ledger_events`: append-only event IDs, payloads, timestamps, and hashes.
+- `store_day_totals`: rebuildable sales/adjustment projection.
+- `reference_states` and `pending_actions`: sale state and returns/voids that
+  arrive before the sale they reference.
+- `gift_cards`, `offline_allowances`, `gift_card_redemptions`: exact online
+  balance, signed store-level offline reservations, and settlement/review.
+- `loyalty_accounts`: additive earned and burned counters.
+- Gateway SQLite: signed allowance details/public verification keys and a
+  durable redemption outbox with stable event IDs.
 
-## Event ordering
+Amounts are integer minor units. An event ID is unique; same-ID/same-content
+retries are harmless, while same-ID/different-content requests are rejected.
 
-Arrival order and event time are different. Ingestion applies a return or void
-immediately if its sale is known; otherwise it stores the action and resolves it
-when the sale arrives. Returns cannot exceed the original sale amount. A void
-after partial returns reverses only the remaining sale value. Rebuild sorts by
-event time, terminal sequence, then event ID and uses the same pending-reference
-rule.
+## Consistency choices
 
-## Business day
+Each event batch and its projection changes commit in one PostgreSQL
+transaction. Row locks serialize online gift-card redemptions and allowance
+reservations. Returns and voids apply when their sale is known; otherwise they
+wait in `pending_actions`. Closed days are preserved; late activity becomes a
+linked adjustment on the next open day. Rebuild uses the same event rules and
+returns a SHA-256 comparison fingerprint.
 
-The prototype assigns days using UTC with a 02:00 boundary. Closing a day and
-applying an event coordinate through a PostgreSQL transaction lock. If the
-event's day is closed, it becomes an adjustment on the next open day. Store
-time zones and daylight-saving rules remain production work.
+Offline allowances are reserved centrally against the current card balance
+plus its configured hard limit. Ed25519 signatures cover allowance ID, card,
+store, maximum amount, expiry, and signing-key ID. The gateway caches the
+public key and checks the signature before it accepts an offline redemption.
+Both API replicas derive the same signing pair from the configured secret; the
+private key never goes to the store.
+SQLite uses a write transaction to decrement allowance capacity and append the
+outbox event atomically. Retries reuse event IDs. Loyalty earns and burns are
+separate counters, so their merged difference is independent of upload order;
+negative points are allowed.
 
-## Gift cards
+## Failures and trade-offs
 
-Connected redemption locks the card row, checks the current balance/version,
-and updates the balance within one transaction. Offline allowances are reserved
-against the card balance plus its configured hard limit. An allowance is
-store-bound, expires within six hours, and is signed with the local HMAC secret.
-Issuance and use are serialized against the card/allowance rows so two requests
-cannot exceed the same reservation.
+- Central API unavailable: the gateway uses existing signed allowances and
+  queues events locally. Without an allowance, it rejects offline spending.
+- Gateway restart: WAL-backed SQLite preserves the allowance and outbox. If
+  local storage is full or unavailable, the register must stop accepting
+  offline redemptions rather than claim they were saved.
+- Partial upload / lost response: retry the same IDs; central deduplication
+  prevents a second effect.
+- API process crash: PostgreSQL rolls back an incomplete transaction; another
+  replica can handle the retry.
+- Two disconnected stores spending the same card: there is no real-time
+  coordination. Store allowances bound, but cannot eliminate, cross-store
+  overspend; central reconciliation flags it.
+- Local database rollback or unauthenticated gateway access: a modified
+  spending counter may let a store accept sales that central later rejects.
+  Public-key signatures prevent forged/changed allowances, not device tampering.
 
-Disconnected terminals send redemptions to their store's local gateway. The
-gateway uses a SQLite transaction to reserve allowance capacity and append each
-redemption to a durable outbox. When central service returns, it uploads events
-with stable IDs; retrying a partially completed upload is idempotent.
+## Deliberately left out
 
-The prototype gateway trusts the allowance record it cached while online. It
-does not verify the central HMAC signature itself while offline, and its LAN API
-has no authentication. If local data is altered, a redemption can be accepted
-at the store and rejected by the central API during sync. Production requires
-public-key allowance verification, gateway/terminal authentication, and
-managed key enrollment before relying on offline approvals.
-
-## Loyalty and money
-
-Loyalty earns and burns are separate additive counters. Their difference
-converges regardless of arrival order; this prototype allows a negative balance.
-Money is stored in integer minor units to avoid floating-point rounding.
-
-## Scale approach
-
-The current deployment has two API processes sharing one PostgreSQL primary.
-The load harness represents 300 stores and 2,400 terminals, sends exact duplicate
-and out-of-order event records, checks final totals, and measures concurrent
-totals reads. This is a local benchmark, not a 300-store deployment test.
-
-The rebuild currently replays the full event log. Snapshot rows are recorded but
-not used as replay checkpoints, so ten-million-event recovery has not been
-demonstrated. More API replicas cannot remove PostgreSQL's single-primary write
-limit.
-
-## Trust and tamper evidence
-
-Unique constraints, row locks, and checksums provide useful consistency checks.
-They do not prove legal non-repudiation: the local HMAC secret is shared,
-terminals are not authenticated, and no checkpoint is anchored outside the
-database. Production needs per-terminal asymmetric keys, authorization,
-independent audit retention, backup/restore, and key lifecycle controls.
-
-## Deliberately not included
-
-There is no public blockchain, Kafka, or RabbitMQ in this prototype. PostgreSQL
-transactions provide the ordering and atomicity needed for the current workload.
-A broker or distributed ledger should be added only if verified requirements
-justify its operational cost.
+No public blockchain, Kafka, or RabbitMQ is included. A database event log plus
+unique IDs and rebuildable projections addresses the tested consistency needs;
+a local checksum is not legal non-repudiation. Production terminal identity,
+gateway authentication, protected local counters, key enrollment/rotation,
+store time zones, six-hour multi-store chaos testing, 10-million-event
+snapshot-based recovery, backup/failover, and monitoring are not complete.
