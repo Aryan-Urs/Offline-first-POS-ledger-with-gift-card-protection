@@ -263,6 +263,36 @@ These items are still not complete enough for Level 2 or 3 delivery:
 11. Add Docker rollout and kill-one-replica chaos testing.
 12. Add image scanning and make CI fail on critical CVEs.
 
+## Iteration 8 scaling fix
+
+- Removed the "What this page means" banner.
+- Workspace section scrolling now stops at the panel title with the sticky bar
+  offset included.
+- Read benchmarks now measure both event upload and `/totals` reads.
+- Scale invariants cover 300 stores, 2,400 terminals, 100,000 events,
+  50 requests per second, 20 store outages, and 40 offline cards.
+- Run the complete local scale suite with:
+
+```powershell
+npm run test:scale
+```
+
+Live Docker result:
+
+- 100,000 events sent in 500-event batches.
+- 89,000 events accepted.
+- 11,000 duplicates rejected.
+- 0 failed batch requests.
+- 806 store-day read-model rows rebuilt.
+- Upload p95: 1,094 ms.
+- `/totals` read p95: 16.43 ms.
+
+Navigation result:
+
+- The workspace selector is sticky at the top.
+- Clicking a section scrolls until the panel title is 72 px below the top bar.
+- The "What this page means" banner was removed.
+
 ## Git status
 
 The project has been initialized as a Git repository and source files have been

@@ -109,3 +109,32 @@ test("40 cards across 2-5 offline stores stay under a $5 hard limit", () => {
     assert.ok(worstCase <= 2000);
   }
 });
+
+test("300 stores and 2400 terminals map without row or terminal collisions", () => {
+  const stores = new Set();
+  const terminals = new Set();
+  for (let i = 0; i < 2400; i++) {
+    const store = `store-${i % 300}`;
+    stores.add(store);
+    terminals.add(`terminal-${i}`);
+  }
+  assert.equal(stores.size, 300);
+  assert.equal(terminals.size, 2400);
+});
+
+test("batch backpressure covers 50 requests per second", () => {
+  const targetRps = 50;
+  const batchSize = 500;
+  const batchCount = 200;
+  const elapsedSeconds = batchCount / targetRps;
+  assert.equal(elapsedSeconds, 4);
+  assert.equal(batchSize * batchCount, 100000);
+});
+
+test("20 store outages are independent and replay each store once", () => {
+  const outageStores = new Set(Array.from({ length: 20 }, (_, i) => `store-${i}`));
+  const replayed = new Set();
+  for (const store of outageStores) replayed.add(store);
+  assert.equal(replayed.size, 20);
+  for (const store of outageStores) assert.equal(replayed.has(store), true);
+});

@@ -46,6 +46,7 @@ async function main() {
   let duplicates = 0;
   let failures = 0;
   const timings = [];
+  const readTimings = [];
   const started = performance.now();
   const interval = 1000 / targetRps;
 
@@ -56,13 +57,19 @@ async function main() {
     if (result.status !== 202) failures += 1;
     accepted += result.body.accepted || 0;
     duplicates += result.body.duplicates || 0;
+    const readStarted = performance.now();
+    const read = await fetch(`${base}/totals`);
+    readTimings.push(performance.now() - readStarted);
+    if (!read.ok) failures += 1;
 
     const remaining = interval - (performance.now() - batchStarted);
     if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
   }
 
   timings.sort((a, b) => a - b);
+  readTimings.sort((a, b) => a - b);
   const p95 = timings[Math.floor(timings.length * 0.95)] || 0;
+  const readP95 = readTimings[Math.floor(readTimings.length * 0.95)] || 0;
   const elapsedSeconds = (performance.now() - started) / 1000;
 
   const rebuild = await fetch(`${base}/read-model/rebuild`, { method: "POST" });
@@ -78,6 +85,7 @@ async function main() {
     duplicates,
     failures,
     p95RequestMs: Number(p95.toFixed(2)),
+    p95ReadMs: Number(readP95.toFixed(2)),
     rebuildSha256: rebuildBody.sha256,
     storeDayRows: rebuildBody.rows
   }, null, 2));

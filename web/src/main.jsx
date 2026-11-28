@@ -13,7 +13,7 @@ const css = `
 .top h1{margin:0;font-size:27px}.subtitle{margin-top:5px;color:#718096;font-size:13px}.status{display:flex;align-items:center;gap:8px;border:1px solid #d6e2ef;background:#fff;padding:9px 12px;border-radius:999px;font-size:13px;font-weight:700}
 .dot{width:8px;height:8px;border-radius:50%;background:#1fa875;box-shadow:0 0 0 4px #daf4e8}.dot.off{background:#c45b5b;box-shadow:0 0 0 4px #f7dddd}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.metric{background:#fff;border:1px solid #dde6f0;border-radius:14px;padding:17px 18px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
-.metric,.panel{scroll-margin-top:24px}
+.metric,.panel{scroll-margin-top:88px}
 .metric-top{display:flex;justify-content:space-between;color:#718096;font-size:12px;font-weight:800;text-transform:uppercase}.metric strong{display:block;margin:9px 0 5px;font-size:26px;letter-spacing:-.5px}.metric small{color:#8a98aa}
 .accent-green{border-top:3px solid #43b98f}.accent-blue{border-top:3px solid #4b7de4}.accent-orange{border-top:3px solid #dda64d}.accent-red{border-top:3px solid #d66b72}
 .grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.7fr);gap:16px}.panel{background:#fff;border:1px solid #dde6f0;border-radius:14px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
@@ -30,9 +30,7 @@ tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafcff}.store{
 .nav-item:hover{background:rgba(255,255,255,.07);color:#fff}.nav-item:focus-visible{outline:2px solid #43c4a0;outline-offset:2px}
 .icon{font-size:15px}.date{color:#66758a}.zero{color:#a5afbb}
 @media(max-width:1100px){.metrics{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
-.explanation{margin-bottom:16px;padding:15px 18px;background:linear-gradient(90deg,#eaf2ff,#f8fbff);border:1px solid #d9e5f7;border-radius:12px;color:#4e6078;font-size:13px;line-height:1.55}
-.explanation strong{color:#1d3554}.scale-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.scale-chip{background:#fff;border:1px solid #dde6f0;border-radius:10px;padding:12px}.scale-chip strong{display:block;font-size:13px}.scale-chip span{display:block;margin-top:4px;color:#7f8da0;font-size:12px}
-@media(max-width:900px){.sidebar{overflow-x:auto}.logo{margin-right:6px}.side-label{display:none}.nav-item{white-space:nowrap}.scale-row{grid-template-columns:1fr}.main{padding:20px 14px}.metrics{grid-template-columns:1fr 1fr}.top h1{font-size:22px}}
+@media(max-width:900px){.sidebar{overflow-x:auto}.logo{margin-right:6px}.side-label{display:none}.nav-item{white-space:nowrap}.main{padding:20px 14px}.metrics{grid-template-columns:1fr 1fr}.top h1{font-size:22px}}
 `;
 
 function Tip({ text, children }) {
@@ -105,7 +103,9 @@ function App() {
         : sectionId;
     const target = document.getElementById(elementId);
     if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      const title = target.querySelector(".panel-head") || target;
+      const top = title.getBoundingClientRect().top + window.scrollY - 72;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
       history.replaceState(null, "", `#${sectionId}`);
     }
   }
@@ -194,18 +194,6 @@ function App() {
               <button className="secondary" onClick={loadDemoData} disabled={loading}>{loading ? "Loading..." : "Load demo data"}</button>
               <div className="status"><span className={`dot ${health ? "" : "off"}`}></span>{health ? "System operational" : "System unavailable"}</div>
             </div>
-          </div>
-
-          <div className="explanation">
-            <strong>What this page means:</strong> it shows a saved record of store sales and corrections.
-            Money is counted in cents, repeats are ignored, and late sales do not rewrite a day that has already closed.
-            Use the workspace buttons below to jump without scrolling back to the top.
-          </div>
-
-          <div className="scale-row">
-            <div className="scale-chip"><strong>Scale result</strong><span>100,000 event test: no failed uploads</span></div>
-            <div className="scale-chip"><strong>Measured bottleneck</strong><span>Full rebuild grows with all ledger events</span></div>
-            <div className="scale-chip"><strong>Safe limit today</strong><span>Demo scale; not yet proved at 300 stores × 2,400 terminals</span></div>
           </div>
 
           <div className="metrics">
