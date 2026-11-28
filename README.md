@@ -117,6 +117,63 @@ Docker stress verification completed:
 - The live stress harness reported 0 failed upload requests.
 - Totals rebuilt successfully across 802 store-day rows.
 
+## New in Iteration 4
+
+Iteration 4 improves the dashboard for a person who is not a database or ledger expert.
+
+Newly added:
+
+- A clear sidebar and overview layout instead of a document-like table page.
+- Four plain-language summary cards for store-days, net sales, late adjustments,
+  and gift cards that need review.
+- A store-day table that hides empty adjustment values as a dash instead of showing
+  misleading `0` and `false` text.
+- Plain reporting states: "Day closed" or "Recording", instead of raw boolean values.
+- Hover explanations for every table heading and important metric.
+- A visible explanation for last update time and system health.
+- Relative sales bars so the largest activity is easier to notice.
+- Useful empty states that explain what to do next.
+- A separate dashboard summary endpoint for event, gift-card, loyalty, snapshot,
+  and store-day counts.
+
+What this solves:
+
+- A nontechnical reviewer can understand the same information without seeing SQL
+  concepts or raw database booleans.
+- Zero-value adjustments no longer look like an error or a hidden test result.
+- Hovering over "Business day", "Adjustment", "Reporting status", or "Net sales"
+  gives one-sentence explanations.
+- The dashboard highlights the outcome: sales, late corrections, closed days,
+  gift-card warnings, and ledger health.
+
+Remaining dashboard work:
+
+- Add gift-card and reconciliation tables with customer-friendly search and filters.
+- Add event and store outage charts.
+- Add role-based login and hide operations controls from read-only users.
+- Add a real-time refresh timer and automatic anomaly alerts.
+
+## Remaining project work
+
+These items are still not complete enough for Level 2 or 3 delivery:
+
+1. Add a PostgreSQL-backed 100,000-event replay that checks the exact store-day
+   checksum, not only request success.
+2. Add a real 50 requests per second ingest-and-read benchmark.
+3. Add a 20-outage store simulation and verify no event is lost.
+4. Add the 40-card, 2-5-store concurrent offline redemption test with actual
+   reconciliation and overspend flags.
+5. Add tested out-of-order sale, return, and void state transitions to the database
+   harness instead of unit simulations.
+6. Verify rebuild SHA-256 before and after deleting the totals read model.
+7. Add snapshots that resume rebuild from a checkpoint rather than reading every
+   event for every rebuild.
+8. Replace demo HMAC secrets with asymmetric terminal signatures.
+9. Add API authentication and role-based dashboard access.
+10. Add alert and reconciliation screens for flagged gift cards.
+11. Add Docker rollout and kill-one-replica chaos testing.
+12. Add image scanning and make CI fail on critical CVEs.
+
 ## Git status
 
 The project has been initialized as a Git repository and source files have been

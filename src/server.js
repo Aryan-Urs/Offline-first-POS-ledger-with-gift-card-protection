@@ -137,6 +137,43 @@ async function rebuildTotals(client) {
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
+app.get("/dashboard", async (_req, res) => {
+  const [events, gifts, loyalty, totals, snapshots] = await Promise.all([
+    pool.query("SELECT COUNT(*) count FROM ledger_events"),
+    pool.query(`
+      SELECT COUNT(*) cards,
+             COUNT(*) FILTER (WHERE flagged) flagged
+      FROM gift_cards
+    `),
+    pool.query(`
+      SELECT COUNT(*) accounts,
+             COALESCE(SUM(earn_minor-burn_minor),0) balance
+      FROM loyalty_accounts
+    `),
+    pool.query(`
+      SELECT COUNT(*) store_days,
+             COALESCE(SUM(total_minor),0) sales,
+             COALESCE(SUM(adjustment_minor),0) adjustments,
+             COUNT(*) FILTER (WHERE closed) closed_days
+      FROM store_day_totals
+    `),
+    pool.query("SELECT COUNT(*) count FROM ledger_snapshots")
+  ]);
+
+  res.json({
+    eventCount: Number(events.rows[0].count),
+    giftCards: Number(gifts.rows[0].cards),
+    flaggedGiftCards: Number(gifts.rows[0].flagged),
+    loyaltyAccounts: Number(loyalty.rows[0].accounts),
+    loyaltyBalance: Number(loyalty.rows[0].balance),
+    storeDays: Number(totals.rows[0].store_days),
+    netSales: Number(totals.rows[0].sales),
+    adjustments: Number(totals.rows[0].adjustments),
+    closedDays: Number(totals.rows[0].closed_days),
+    snapshots: Number(snapshots.rows[0].count)
+  });
+});
+
 app.post("/gift-cards", async (req, res) => {
   const { cardId, balanceMinor, offlineMode = "lease",
     perCardLimitMinor = 0, hardOverspendLimitMinor = 0 } = req.body;

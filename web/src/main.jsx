@@ -2,35 +2,61 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 const css = `
-*{box-sizing:border-box}body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:#f4f7fb;color:#172033}
-.shell{display:grid;grid-template-columns:240px 1fr;min-height:100vh}.sidebar{background:#10233f;color:white;padding:28px 20px}
-.brand{font-size:22px;font-weight:800}.brand span{color:#4dc5a3}.nav{margin-top:36px}.nav div{padding:12px;border-radius:8px;margin-bottom:6px;color:#cbd6e5}
-.nav .active{background:#1b3c66;color:white}.main{padding:28px 34px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
-.top h1{font-size:26px;margin:0}.live{padding:7px 12px;border-radius:20px;background:#ddf8ed;color:#08784f;font-weight:700}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}.metric,.panel{background:white;border:1px solid #dfe6ef;border-radius:12px;box-shadow:0 4px 14px rgba(31,49,79,.05)}
-.metric{padding:18px}.metric label{display:block;color:#718096;font-size:13px}.metric strong{display:block;font-size:25px;margin-top:8px}
-.panel{padding:18px;margin-bottom:18px}.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.panel h2{font-size:16px;margin:0}
-button{border:0;border-radius:7px;padding:9px 13px;background:#1958b7;color:white;font-weight:700;cursor:pointer}button:hover{background:#104792}
-table{border-collapse:collapse;width:100%;font-size:13px}th{text-align:left;color:#718096;border-bottom:1px solid #e5ebf3;padding:10px}td{border-bottom:1px solid #edf1f6;padding:10px}
-.closed{color:#08784f}.open{color:#9a6700}.hash{background:#f6f8fb;border-radius:8px;padding:12px;overflow-wrap:anywhere}
-@media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{display:none}.grid{grid-template-columns:repeat(2,1fr)}.main{padding:20px}}
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#172033;background:#eef3f8}
+*{box-sizing:border-box}body{margin:0}.app{min-height:100vh;display:grid;grid-template-columns:238px 1fr}
+.sidebar{background:linear-gradient(180deg,#142c4c,#0d2038);color:#fff;padding:30px 20px}
+.logo{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}.logo-mark{width:36px;height:36px;border-radius:10px;background:#43c4a0;display:grid;place-items:center}
+.side-label{margin:34px 10px 10px;color:#8fa7c3;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px}
+.nav-item{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:4px 0;border-radius:9px;color:#c2d0e1;font-size:14px}.nav-item.active{background:rgba(255,255,255,.11);color:#fff}
+.main{padding:28px 36px 44px;overflow:hidden}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.top h1{margin:0;font-size:27px}.subtitle{margin-top:5px;color:#718096;font-size:13px}.status{display:flex;align-items:center;gap:8px;border:1px solid #d6e2ef;background:#fff;padding:9px 12px;border-radius:999px;font-size:13px;font-weight:700}
+.dot{width:8px;height:8px;border-radius:50%;background:#1fa875;box-shadow:0 0 0 4px #daf4e8}.dot.off{background:#c45b5b;box-shadow:0 0 0 4px #f7dddd}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.metric{background:#fff;border:1px solid #dde6f0;border-radius:14px;padding:17px 18px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
+.metric-top{display:flex;justify-content:space-between;color:#718096;font-size:12px;font-weight:800;text-transform:uppercase}.metric strong{display:block;margin:9px 0 5px;font-size:26px;letter-spacing:-.5px}.metric small{color:#8a98aa}
+.accent-green{border-top:3px solid #43b98f}.accent-blue{border-top:3px solid #4b7de4}.accent-orange{border-top:3px solid #dda64d}.accent-red{border-top:3px solid #d66b72}
+.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.7fr);gap:16px}.panel{background:#fff;border:1px solid #dde6f0;border-radius:14px;box-shadow:0 7px 22px rgba(39,64,96,.06)}
+.panel-head{min-height:66px;padding:15px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #edf1f6}.panel h2{font-size:15px;margin:0}.panel-caption{font-size:12px;color:#8795a8;margin-top:4px}
+button{border:0;border-radius:8px;padding:9px 12px;background:#205bba;color:#fff;font-weight:750;cursor:pointer}button.secondary{background:#edf3fb;color:#205bba}button:disabled{opacity:.55}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}th{height:44px;text-align:left;color:#7a8798;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 16px;border-bottom:1px solid #edf1f6}td{height:58px;padding:0 16px;border-bottom:1px solid #f0f3f7;font-size:13px}
+tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafcff}.store{font-weight:800}.money{font-variant-numeric:tabular-nums;font-weight:750}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:999px;font-size:12px;font-weight:750}.pill.closed{background:#e1f4ec;color:#187150}.pill.open{background:#fff2d8;color:#9a6418}.empty{padding:38px 20px;text-align:center;color:#7f8da0}
+.health-grid{padding:18px}.health-row{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #edf1f6}.health-row:last-child{border:0}.health-name{font-size:13px}.health-value{font-size:13px;font-weight:800}.good{color:#19825b}.warn{color:#9a6418}.muted{color:#8390a1}
+.hash-panel{padding:18px}.hash{margin-top:12px;background:#f5f7fb;border:1px solid #edf1f6;border-radius:9px;padding:12px;font-family:Consolas,monospace;font-size:11px;line-height:1.6;color:#526174;word-break:break-all}
+.bar-list{padding:16px 18px}.bar-row{margin:12px 0}.bar-label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:7px}.bar-track{height:8px;border-radius:999px;background:#edf2f7;overflow:hidden}.bar-fill{height:100%;border-radius:999px;background:#4b7de4}
+.tip{position:relative;cursor:help}.tip:after{content:attr(data-tip);position:absolute;z-index:20;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%) scale(.96);width:max-content;max-width:260px;background:#17233a;color:#fff;padding:8px 10px;border-radius:7px;font-size:11px;font-weight:600;line-height:1.35;text-transform:none;letter-spacing:normal;opacity:0;pointer-events:none;box-shadow:0 8px 22px rgba(20,35,60,.22);transition:.12s}
+.tip:hover:after,.tip:focus:after{opacity:1;transform:translateX(-50%) scale(1)}.tip.right:after{left:0;transform:scale(.96)}.tip.right:hover:after{transform:scale(1)}
+.icon{font-size:15px}.date{color:#66758a}.zero{color:#a5afbb}
+@media(max-width:1100px){.metrics{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}.main{padding:20px 14px}.metrics{grid-template-columns:1fr 1fr}.top h1{font-size:22px}}
 `;
+
+function Tip({ text, children, className = "" }) {
+  return <span tabIndex="0" className={`tip ${className}`} data-tip={text}>{children}</span>;
+}
+
+function moneyMinor(value) {
+  const amount = Number(value || 0) / 100;
+  return amount.toLocaleString(undefined, { style: "currency", currency: "USD" });
+}
 
 function App() {
   const [totals, setTotals] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [hash, setHash] = useState("");
   const [health, setHealth] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState("Not updated yet");
 
   async function reload() {
     setLoading(true);
     try {
-      const [totalsResponse, healthResponse] = await Promise.all([
-        fetch("/totals"),
-        fetch("/health")
+      const [totalsResponse, healthResponse, dashboardResponse] = await Promise.all([
+        fetch("/totals"), fetch("/health"), fetch("/dashboard")
       ]);
       setTotals(await totalsResponse.json());
       setHealth((await healthResponse.json()).ok === true);
+      setSummary(await dashboardResponse.json());
+      setLastUpdated(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     } finally {
       setLoading(false);
     }
@@ -42,6 +68,7 @@ function App() {
       const response = await fetch("/read-model/rebuild", { method: "POST" });
       const result = await response.json();
       setHash(result.sha256 || "Rebuild failed");
+      await reload();
     } finally {
       setLoading(false);
     }
@@ -49,62 +76,118 @@ function App() {
 
   useEffect(() => { reload(); }, []);
 
-  const gross = totals.reduce((sum, row) => sum + Number(row.total_minor || 0), 0);
-  const adjustments = totals.reduce((sum, row) => sum + Number(row.adjustment_minor || 0), 0);
-  const closed = totals.filter((row) => row.closed).length;
+  const visibleTotals = totals.filter((row) =>
+    Number(row.total_minor) !== 0 ||
+    Number(row.adjustment_minor) !== 0 ||
+    row.closed
+  );
+  const maxSales = Math.max(...visibleTotals.map((row) => Number(row.total_minor || 0)), 1);
 
   return (
     <>
       <style>{css}</style>
-      <div className="shell">
+      <div className="app">
         <aside className="sidebar">
-          <div className="brand">Aptos<span>Ledger</span></div>
-          <nav className="nav">
-            <div className="active">Operations</div>
-            <div>Store totals</div>
-            <div>Gift cards</div>
-            <div>Reconciliation</div>
-          </nav>
+          <div className="logo"><span className="logo-mark">L</span> Aptos Ledger</div>
+          <div className="side-label">Workspace</div>
+          <div className="nav-item active">● Overview</div>
+          <div className="nav-item">▦ Store-day totals</div>
+          <div className="nav-item">◇ Gift cards</div>
+          <div className="nav-item">↻ Reconciliation</div>
         </aside>
+
         <main className="main">
           <div className="top">
-            <h1>POS ledger operations</h1>
-            <div className="live">{health ? "API live" : "API unavailable"}</div>
+            <div><h1>Ledger overview</h1><div className="subtitle">Last updated {lastUpdated}</div></div>
+            <div className="status"><span className={`dot ${health ? "" : "off"}`}></span>{health ? "System operational" : "System unavailable"}</div>
           </div>
+
+          <div className="metrics">
+            <div className="metric accent-blue">
+              <div className="metric-top"><Tip text="One completed store-day row in the ledger totals view.">Store days</Tip><span>▦</span></div>
+              <strong>{summary?.storeDays?.toLocaleString() || "0"}</strong>
+              <small>{summary?.closedDays || 0} closed</small>
+            </div>
+            <div className="metric accent-green">
+              <div className="metric-top"><Tip text="Total sales recorded as whole cents across displayed store-days.">Net sales</Tip><span>$</span></div>
+              <strong>{moneyMinor(summary?.netSales || 0)}</strong>
+              <small>Excludes voided sales</small>
+            </div>
+            <div className="metric accent-orange">
+              <div className="metric-top"><Tip text="Money added for late events after a business day closed.">Late adjustments</Tip><span>↻</span></div>
+              <strong>{moneyMinor(summary?.adjustments || 0)}</strong>
+              <small>{summary?.adjustments ? "Posted to a later day" : "No late adjustments"}</small>
+            </div>
+            <div className="metric accent-red">
+              <div className="metric-top"><Tip text="Gift cards requiring reconciliation or overspend review.">Cards to review</Tip><span>◇</span></div>
+              <strong>{summary?.flaggedGiftCards?.toLocaleString() || "0"}</strong>
+              <small>{summary?.flaggedGiftCards ? "Action required" : "No cards flagged"}</small>
+            </div>
+          </div>
+
           <div className="grid">
-            <div className="metric"><label>Store days</label><strong>{totals.length}</strong></div>
-            <div className="metric"><label>Gross total</label><strong>{gross.toLocaleString()}¢</strong></div>
-            <div className="metric"><label>Adjustments</label><strong>{adjustments.toLocaleString()}¢</strong></div>
-            <div className="metric"><label>Closed days</label><strong>{closed}</strong></div>
+            <section className="panel">
+              <div className="panel-head">
+                <div><h2>Store-day activity</h2><div className="panel-caption">Sales and late corrections, grouped by store and business day</div></div>
+                <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing..." : "Refresh"}</button>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th><Tip className="right" text="The grocery store that recorded the sales.">Store</Tip></th>
+                      <th><Tip text="The store's local reporting day, closed at 02:00.">Business day</Tip></th>
+                      <th><Tip text="Net amount of sales for this day. Calculated using cents.">Net sales</Tip></th>
+                      <th><Tip text="Correction for an event that arrived after this day closed.">Adjustment</Tip></th>
+                      <th><Tip text="Closed means late events cannot rewrite this day's total.">Reporting status</Tip></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleTotals.map((row) => (
+                      <tr key={`${row.store_id}-${row.business_date}`}>
+                        <td className="store">{row.store_id}</td>
+                        <td className="date">{String(row.business_date).slice(0, 10)}</td>
+                        <td className="money">{moneyMinor(row.total_minor)}</td>
+                        <td>{Number(row.adjustment_minor) ? <span className="money">{moneyMinor(row.adjustment_minor)}</span> : <span className="muted">—</span>}</td>
+                        <td><span className={`pill ${row.closed ? "closed" : "open"}`}>{row.closed ? "Day closed" : "Recording"}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {visibleTotals.length === 0 && <div className="empty"><strong>No store activity yet</strong><br />Upload sale or return events to populate this view.</div>}
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-head">
+                <div><h2>Ledger health</h2><div className="panel-caption">A plain-language system summary</div></div>
+              </div>
+              <div className="health-grid">
+                <div className="health-row"><span className="health-name">Event records</span><span className="health-value good">{summary?.eventCount?.toLocaleString() || "0"}</span></div>
+                <div className="health-row"><Tip text="Gift cards known to the ledger, including cards that have not been used."><span className="health-name">Gift cards</span></Tip><span className="health-value">{summary?.giftCards?.toLocaleString() || "0"}</span></div>
+                <div className="health-row"><Tip text="Convergent earn and burn accounts. A negative value means points are allowed to be owed."><span className="health-name">Loyalty accounts</span></Tip><span className="health-value">{summary?.loyaltyAccounts?.toLocaleString() || "0"}</span></div>
+                <div className="health-row"><Tip text="Saved rebuild checkpoints, not live database backups."><span className="health-name">Saved rebuild checks</span></Tip><span className="health-value">{summary?.snapshots?.toLocaleString() || "0"}</span></div>
+              </div>
+              <div className="hash-panel">
+                <button onClick={rebuild} disabled={loading}>{loading ? "Rebuilding..." : "Verify totals from event log"}</button>
+                <div className="hash">{hash ? `Latest rebuild: ${hash}` : "Run a rebuild to get a verification fingerprint."}</div>
+              </div>
+            </section>
           </div>
-          <section className="panel">
-            <div className="panel-head">
-              <h2>Store-day ledger</h2>
-              <button onClick={reload} disabled={loading}>{loading ? "Loading..." : "Refresh totals"}</button>
-            </div>
-            <table>
-              <thead><tr><th>Store</th><th>Business day</th><th>Total minor units</th><th>Adjustment</th><th>Status</th></tr></thead>
-              <tbody>
-                {totals.map((row) => (
-                  <tr key={`${row.store_id}-${row.business_date}`}>
-                    <td>{row.store_id}</td>
-                    <td>{String(row.business_date).slice(0, 10)}</td>
-                    <td>{Number(row.total_minor).toLocaleString()}</td>
-                    <td>{Number(row.adjustment_minor).toLocaleString()}</td>
-                    <td className={row.closed ? "closed" : "open"}>{row.closed ? "Closed" : "Open"}</td>
-                  </tr>
+
+          {visibleTotals.length > 0 && (
+            <section className="panel" style={{ marginTop: 16 }}>
+              <div className="panel-head"><div><h2>Sales distribution</h2><div className="panel-caption">Relative net sales for visible store-days</div></div></div>
+              <div className="bar-list">
+                {visibleTotals.slice(0, 8).map((row) => (
+                  <div className="bar-row" key={`bar-${row.store_id}-${row.business_date}`}>
+                    <div className="bar-label"><span>{row.store_id} · {String(row.business_date).slice(5, 10)}</span><strong>{moneyMinor(row.total_minor)}</strong></div>
+                    <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.max(Number(row.total_minor) / maxSales * 100, 2)}%` }}></div></div>
+                  </div>
                 ))}
-                {totals.length === 0 && <tr><td colSpan="5">No totals yet. Upload a sale event batch to populate the dashboard.</td></tr>}
-              </tbody>
-            </table>
-          </section>
-          <section className="panel">
-            <div className="panel-head">
-              <h2>Read-model rebuild check</h2>
-              <button onClick={rebuild} disabled={loading}>Rebuild from ledger</button>
-            </div>
-            <div className="hash">{hash || "Rebuild the totals to calculate a SHA-256 checksum."}</div>
-          </section>
+              </div>
+            </section>
+          )}
         </main>
       </div>
     </>
