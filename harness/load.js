@@ -118,6 +118,8 @@ async function main() {
 
   const runId = `scale-${Date.now()}`;
   const { events, orphanReturns, expectedTotals } = makeEvents(runId);
+  assert.equal(orphanReturns, Math.floor(eventCount * 0.03),
+    "the generated workload must contain exactly 3% out-of-order returns");
   const requestBatches = [];
   for (let start = 0; start < events.length; start += batchSize) {
     requestBatches.push(events.slice(start, start + batchSize));

@@ -93,8 +93,8 @@ requests.
 | Bounded offline allowances and reconciliation | Signed/store-bound allowance and actual concurrent API tests |
 | Offline terminal operation with no network | **Not complete**; current redemption endpoint still needs the API |
 | Loyalty earn/burn convergence | Additive event counters; negative balances are allowed |
-| 100,000-event test, 12% duplicates, 3% early returns | Previous 100,000-event run verified 12% duplicates but only 2.64% returns; exact 3% run is still needed |
-| 50 reads/second during event uploads | Previous run achieved 50 reads/second with no failed reads; see measured result below |
+| 100,000-event test, 12% duplicates, 3% early returns | Passed in GitHub Actions; exact workload and totals verified below |
+| 50 reads/second during event uploads | Passed in GitHub Actions with no failed reads; see measured result below |
 | 40 cards across 2–5 stores | API test with 140 actual redemptions and reconciliation |
 | 20 stores disconnected for 6 hours | **Not complete**; no terminal queue / outage-and-reconnect simulation |
 | Delete and rebuild totals with same checksum | Opt-in integration test; requires isolated test database |
@@ -103,22 +103,19 @@ requests.
 | Authentication, terminal key enrollment, production signatures | **Not complete** |
 | High availability, backup/restore, production monitoring | **Not complete** |
 
-### Latest measured 100,000-event run
+### Latest measured 100,000-event CI run
 
-The completed run accepted 88,000 unique events and recognized 12,000 exact
-duplicates. It included 2,640 out-of-order returns (2.64% of submitted events),
-verified 582 store-day totals before and after a rebuild, and had no failed
-batches or reads. During uploads, it achieved the target of 50 reads/second;
-read p95 was 10.92 ms, upload-batch p95 was 4,164 ms, and the full run took
-633 seconds on this machine.
+The [GitHub Actions run](https://github.com/Aryan-Urs/Offline-first-POS-ledger-with-gift-card-protection/actions/runs/46166490538)
+sent 100,000 events through the web proxy and both API replicas: 88,000 unique
+events, 12,000 exact duplicates, and 3,000 out-of-order returns. It verified
+601 store-day totals before and after a rebuild, with no failed batches or
+reads. It sustained 50 reads/second; read p95 was 7.37 ms, upload-batch p95 was
+715.14 ms, and the run took 121.46 seconds on the CI runner.
 
-This run started before the harness was adjusted to generate exactly 3,000
-returns and before the final API changes. It is an indicative baseline, not a
-pass claim for the exact final 100,000-event scenario. The updated integration
-tests have passed, including concurrent gift-card cases and delete-and-rebuild;
-the exact updated 100,000-event benchmark remains to be rerun. The measured
-multi-second batch p95 also shows that write throughput needs further
-optimization before claiming production-scale performance.
+These are measurements from one test runner, not a production-capacity
+guarantee. The 100,000-event requirement now passes, but much larger recovery,
+real disconnected-terminal operation, authentication, and high availability
+remain production work.
 
 Passing a local test is evidence for that scenario, not a guarantee of
 production capacity. The current system has one PostgreSQL primary, no
